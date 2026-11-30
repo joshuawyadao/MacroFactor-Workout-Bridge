@@ -140,7 +140,7 @@ class ProgramRowNotesTests(unittest.TestCase):
         self.assertTrue(report.generation_safe, report.blocking_issues)
         generate_program(report, self.template, self.output)
         cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
-        self.assertEqual(cells["D4"].value, "Horizontal Row\nSingle arm row with pad\nRPE: 8\nPause at the top")
+        self.assertEqual(cells["D4"].value, "Horizontal Row\nSingle arm row with pad\nRPE: 8, Pause at the top")
         self.assertEqual((cells["F4"].value, cells["G4"].value), ("8 - 8", 2))
 
     def test_conjoined_targets_and_embedded_rest_use_the_written_fields(self):
@@ -181,6 +181,20 @@ class ProgramRowNotesTests(unittest.TestCase):
         cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
         self.assertIn(last_two, cells["D4"].value)
         self.assertIn(numbered, cells["D5"].value)
+
+    def test_compacts_targets_without_splitting_tempo_notation(self):
+        self.cells.update(G7="8-12 reps (tempo 3,1,1)",
+                          G8="1 RIR, 8-12 reps, Eccentric tempo (3,1,1), keep the pad high")
+        self.payload["program"]["defaults"]["rir"] = 1
+        config, block, report = self.preview()
+        self.assertTrue(report.generation_safe, report.blocking_issues)
+        self.assertTrue(audit_coach_program(self.coach, config, block, report).passed)
+        generate_program(report, self.template, self.output)
+        cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
+        self.assertEqual(cells["D4"].value, "Horizontal Row\nSingle arm row with pad\ntempo 3,1,1")
+        self.assertEqual(cells["D5"].value, "Machine Row\nBoth arms row with neutral handles\n"
+                         "Eccentric tempo (3,1,1), keep the pad high")
+        self.assertEqual((cells["F4"].value, cells["G4"].value), ("8 - 12", 1))
 
     def test_ordered_reps_and_per_side_set_targets_keep_only_the_qualifier(self):
         self.cells.update(F7="2 each side", G7="6,8", H7="90 sec max")

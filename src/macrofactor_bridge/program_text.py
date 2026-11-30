@@ -166,18 +166,51 @@ def _rir_match(clause: str) -> re.Match[str] | None:
     return match if match and (match["prefix"] or match["unit"]) else None
 
 
-def _rep_clauses(raw: str) -> list[str]:
+def _rep_clause_spans(text: str) -> list[tuple[int, int]]:
+    boundaries = [(separator.start(), separator.end()) for separator in _REP_SEPARATOR.finditer(text)]
     clauses = []
-    for clause in filter(None, _REP_SEPARATOR.split(_RANGE_INTRO.sub(r"\1 ", raw))):
-        parts = _TARGET_CONJUNCTION.split(clause, maxsplit=1)
-        if len(parts) == 2:
-            first, second = parts
+    start = 0
+    for stop, next_start in (*boundaries, (len(text), len(text))):
+        clause = text[start:stop]
+        if conjunction := _TARGET_CONJUNCTION.search(clause):
+            first, second = clause[:conjunction.start()], clause[conjunction.end():]
             if (_rir_match(first) and _REP_CLAUSE.fullmatch(second)
                     or _REP_CLAUSE.fullmatch(first) and _rir_match(second)):
-                clauses.extend(parts)
-                continue
-        clauses.append(clause)
+                clauses.extend(((start, start + conjunction.start()), (start + conjunction.end(), stop)))
+            else:
+                clauses.append((start, stop))
+        elif clause:
+            clauses.append((start, stop))
+        start = next_start
     return clauses
+
+
+def _trim_cut_boundaries(text: str) -> str:
+    separators = " \t\r\n,;:"
+    text = text.lstrip(separators + ")").rstrip(separators + "(")
+    text = re.sub(r"^and(?:\s+|$)|\s+and$", "", text, flags=re.I)
+    excess = text.count(")") - text.count("(")
+    if excess > 0:
+        trailing = len(text) - len(text.rstrip(")"))
+        text = text[:len(text) - min(excess, trailing)]
+    elif excess < 0:
+        leading = len(text) - len(text.lstrip("("))
+        text = text[min(-excess, leading):]
+    if text.startswith("(") and text.endswith(")") and text.count("(") == text.count(")") == 1:
+        text = text[1:-1]
+    return text.strip(separators)
+
+
+def _remaining_cues(text: str, cuts: list[tuple[int, int, str | None]]) -> tuple[str, ...]:
+    cues = []
+    start = 0
+    for left, right, replacement in (*cuts, (len(text), len(text), None)):
+        if cue := _trim_cut_boundaries(text[start:left]):
+            cues.append(cue)
+        if replacement:
+            cues.append(replacement)
+        start = right
+    return tuple(cues)
 
 
 def _rep_notes(
@@ -196,34 +229,31 @@ def _rep_notes(
         ):
             return ()
 
-    clauses = _rep_clauses(raw)
-    if any(_SCOPED_TARGET_CUE.match(clause) for clause in clauses):
+    note_text = _RANGE_INTRO.sub(r"\1 ", raw)
+    spans = _rep_clause_spans(note_text)
+    if any(_SCOPED_TARGET_CUE.match(note_text[start:stop]) for start, stop in spans):
         # A uniform target cannot express conditions or which sets it applies to.
         return (f"Reps: {raw}",)
     resolved_reps = prescription.rep_min.value, prescription.rep_max.value
     reviewed_reps = (
-        len(clauses) == 1 and prescription.rep_min.source == "config_reviewed_override"
+        len(spans) == 1 and prescription.rep_min.source == "config_reviewed_override"
         and prescription.rep_min.raw_text == raw
         and all(value is not None for value in resolved_reps)
     )
-    remaining: list[str] = []
+    cuts: list[tuple[int, int, str | None]] = []
     per_side = False
-    trimmed = False
     after_rir = False
-    for index, clause in enumerate(clauses):
+    for index, (start, stop) in enumerate(spans):
+        clause = note_text[start:stop]
         rir = _rir_match(clause)
         if rir:
             if _in_range(prescription.rir.value, _bounds(rir)):
-                trimmed = True
-            else:
-                remaining.append(clause)
+                cuts.append((start, stop, None))
             after_rir = True
             continue
         rest = _REST_CLAUSE.fullmatch(clause)
         if rest and rest["label"] and _written_rest(clause, prescription.rest_seconds, rest):
-            if rest_cue := _rest_qualifier(clause):
-                remaining.append(rest_cue)
-            trimmed = True
+            cuts.append((start, stop, _rest_qualifier(clause)))
             after_rir = False
             continue
         reps = _REP_CLAUSE.fullmatch(clause)
@@ -234,14 +264,12 @@ def _rep_notes(
             cue = reps["cue"]
             if cue and _SCOPED_TARGET_CUE.match(cue):
                 return (f"Reps: {raw}",)
-            trimmed = True
             per_side |= bool(reps["side"])
-            if cue:
-                remaining.append(cue[0].upper() + cue[1:])
-        else:
-            remaining.append(clause)
+            cut_end = start + reps.start("cue") if cue else stop
+            cuts.append((start, cut_end, None))
         after_rir = False
-    if trimmed:
+    if cuts:
+        remaining = _remaining_cues(note_text, cuts)
         return (*remaining, "Reps are per side.") if per_side else tuple(remaining)
     # A numeric cell with no usable target can be an Excel date serial.
     if raw.isdecimal() and not retain_rep_guidance and resolved_reps == (None, None):
