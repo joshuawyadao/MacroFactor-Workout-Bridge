@@ -101,6 +101,8 @@ class ProgramRowNotesTests(unittest.TestCase):
         self.assertTrue(report.generation_safe, report.blocking_issues)
         self.assertEqual(config.program.notes_mode, "concise")
         self.assertTrue(audit_coach_program(self.coach, config, block, report).passed)
+        rx = report.program.days[0].exercises[1].prescriptions[0]
+        self.assertEqual((rx.set_count.raw_text, rx.rest_seconds.raw_text), ("1 to 2 sets", "90-120 sec rest"))
         generate_program(report, self.template, self.output)
         cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
         self.assertEqual(cells["D4"].value, "Single arm row with pad\nControl the eccentric")
@@ -140,6 +142,32 @@ class ProgramRowNotesTests(unittest.TestCase):
         cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
         self.assertEqual(cells["D4"].value, "Horizontal Row\nSingle arm row with pad\nRPE: 8\nPause at the top")
         self.assertEqual((cells["F4"].value, cells["G4"].value), ("8 - 8", 2))
+
+    def test_conjoined_targets_and_embedded_rest_use_the_written_fields(self):
+        self.cells.update(G7="8-12 reps and 1 RIR, 90 sec rest, Control the eccentric",
+                          G8="1 RIR and 8-12 reps, 120 sec rest")
+        self.payload["program"]["defaults"]["rir"] = 1
+        config, block, report = self.preview()
+        self.assertTrue(report.generation_safe, report.blocking_issues)
+        self.assertTrue(audit_coach_program(self.coach, config, block, report).passed)
+        generate_program(report, self.template, self.output)
+        cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
+        self.assertEqual(cells["D4"].value, "Horizontal Row\nSingle arm row with pad\nControl the eccentric")
+        self.assertEqual(cells["D5"].value, "Machine Row\nBoth arms row with neutral handles\n120 sec rest")
+        self.assertEqual((cells["F4"].value, cells["G4"].value, cells["H4"].value), ("8 - 12", 1, 90))
+
+    def test_preserves_target_and_qualifier_together_when_fields_are_uniform(self):
+        last_set_rir = "8-12 reps, 1 RIR (only on the last set)"
+        first_set_reps = "8-12 reps (first set only)"
+        self.cells.update(G7=last_set_rir, G8=first_set_reps)
+        self.payload["program"]["defaults"]["rir"] = 1
+        _, _, report = self.preview()
+        self.assertTrue(report.generation_safe, report.blocking_issues)
+        generate_program(report, self.template, self.output)
+        cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
+        self.assertIn(last_set_rir, cells["D4"].value)
+        self.assertIn(first_set_reps, cells["D5"].value)
+        self.assertEqual((cells["G4"].value, cells["K4"].value), (1, 1))
 
     def test_ordered_reps_and_per_side_set_targets_keep_only_the_qualifier(self):
         self.cells.update(F7="2 each side", G7="6,8", H7="90 sec max")

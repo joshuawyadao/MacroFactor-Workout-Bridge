@@ -121,7 +121,7 @@ _RIR_CLAUSE = re.compile(
 _TIME_UNIT = r"(?P<unit>s|sec(?:ond)?s?|m|min(?:ute)?s?)"
 _DURATION_CLAUSE = re.compile(rf"(?P<low>\d+)\s*{_TIME_UNIT}{_PER_SIDE}", re.I)
 _REST_CLAUSE = re.compile(
-    rf"{_NUMBER_RANGE}\s*{_TIME_UNIT}(?:\s+rest)?(?:\s+(?P<maximum>max)|\s*\((?P<timed>timed)\))?",
+    rf"{_NUMBER_RANGE}\s*{_TIME_UNIT}(?:\s+(?P<label>rest))?(?:\s+max|\s*\(timed\))?",
     re.I,
 )
 _RANGE_INTRO = re.compile(
@@ -129,6 +129,12 @@ _RANGE_INTRO = re.compile(
 )
 _REP_SEPARATOR = re.compile(
     r"\s*(?:[,;()]|(?<=rir):(?=\s*[a-z])|(?<=each set):|(?<=per set):)\s*", re.I,
+)
+_TARGET_CONJUNCTION = re.compile(r"\s+and\s+", re.I)
+_SCOPED_TARGET_CUE = re.compile(
+    r"^(?:(?:only|except|if|unless|when|until|before|after)\b|timed$"
+    r"|(?:(?:on|for)\s+)?(?:the\s+)?(?:first|last|final|top|working|warm[ -]?up|back[ -]?off)\s+sets?\b"
+    r"|(?:on|for)\s+(?:the\s+)?set\s+\d+\b)", re.I,
 )
 
 
@@ -154,6 +160,25 @@ def _count_note(raw: str, field: PrescriptionField) -> str | None:
     return f"Sets: {raw}"
 
 
+def _rir_match(clause: str) -> re.Match[str] | None:
+    match = _RIR_CLAUSE.fullmatch(clause)
+    return match if match and (match["prefix"] or match["unit"]) else None
+
+
+def _rep_clauses(raw: str) -> list[str]:
+    clauses = []
+    for clause in filter(None, _REP_SEPARATOR.split(_RANGE_INTRO.sub(r"\1 ", raw))):
+        parts = _TARGET_CONJUNCTION.split(clause, maxsplit=1)
+        if len(parts) == 2:
+            first, second = parts
+            if (_rir_match(first) and _REP_CLAUSE.fullmatch(second)
+                    or _REP_CLAUSE.fullmatch(first) and _rir_match(second)):
+                clauses.extend(parts)
+                continue
+        clauses.append(clause)
+    return clauses
+
+
 def _rep_notes(
     raw: str, prescription: CyclePrescription, retain_rep_guidance: bool,
 ) -> tuple[str, ...]:
@@ -170,7 +195,10 @@ def _rep_notes(
         ):
             return ()
 
-    clauses = list(filter(None, _REP_SEPARATOR.split(_RANGE_INTRO.sub(r"\1 ", raw))))
+    clauses = _rep_clauses(raw)
+    if any(_SCOPED_TARGET_CUE.match(clause) for clause in clauses):
+        # A uniform target cannot express conditions or which sets it applies to.
+        return (f"Reps: {raw}",)
     resolved_reps = prescription.rep_min.value, prescription.rep_max.value
     reviewed_reps = (
         len(clauses) == 1 and prescription.rep_min.source == "config_reviewed_override"
@@ -182,22 +210,32 @@ def _rep_notes(
     trimmed = False
     after_rir = False
     for index, clause in enumerate(clauses):
-        rir = _RIR_CLAUSE.fullmatch(clause)
-        if rir and (rir["prefix"] or rir["unit"]):
+        rir = _rir_match(clause)
+        if rir:
             if _in_range(prescription.rir.value, _bounds(rir)):
                 trimmed = True
             else:
                 remaining.append(clause)
             after_rir = True
             continue
+        rest = _REST_CLAUSE.fullmatch(clause)
+        if rest and rest["label"] and _written_rest(clause, prescription.rest_seconds, rest):
+            if rest_cue := _rest_qualifier(clause):
+                remaining.append(rest_cue)
+            trimmed = True
+            after_rir = False
+            continue
         reps = _REP_CLAUSE.fullmatch(clause)
         # Later bare numbers can be loads or other cues. An adjacent RIR
         # clause is a known mixed target format.
         if (reps and (index == 0 or after_rir or any(reps[key] for key in ("start", "intro", "unit", "side")))
                 and (_bounds(reps) == resolved_reps or reviewed_reps)):
+            cue = reps["cue"]
+            if cue and _SCOPED_TARGET_CUE.match(cue):
+                return (f"Reps: {raw}",)
             trimmed = True
             per_side |= bool(reps["side"])
-            if cue := reps["cue"]:
+            if cue:
                 remaining.append(cue[0].upper() + cue[1:])
         else:
             remaining.append(clause)
@@ -211,24 +249,30 @@ def _rep_notes(
     return (f"{label}: {raw}",)
 
 
+def _written_rest(raw: str, field: PrescriptionField, match: re.Match[str] | None) -> bool:
+    if type(field.value) is not int:
+        return False
+    # The prescription parser also accepts repeated units and configured unitless rests.
+    if field.raw_text == raw and field.source.startswith("coach"):
+        return True
+    if not match:
+        return False
+    unit = 60 if match["unit"].lower().startswith("m") else 1
+    low, high = _bounds(match)
+    return _in_range(field.value, (low * unit, high * unit))
+
+
+def _rest_qualifier(raw: str) -> str | None:
+    if re.search(r"\s+max$", raw, re.I):
+        return "Rest is a maximum."
+    if re.search(r"\(timed\)$", raw, re.I):
+        return "Time the rest interval."
+    return None
+
+
 def _rest_note(raw: str, field: PrescriptionField) -> str | None:
-    match = _REST_CLAUSE.fullmatch(raw)
-    if match and type(field.value) is int:
-        unit = 60 if match["unit"].lower().startswith("m") else 1
-        low, high = _bounds(match)
-        if _in_range(field.value, (low * unit, high * unit)):
-            if match["maximum"]:
-                return "Rest is a maximum."
-            if match["timed"]:
-                return "Time the rest interval."
-            return None
-    if type(field.value) is int and field.raw_text == raw and field.source.startswith("coach"):
-        # The prescription parser also accepts repeated units and configured unitless rests.
-        if re.search(r"\s+max$", raw, re.I):
-            return "Rest is a maximum."
-        if re.search(r"\(timed\)$", raw, re.I):
-            return "Time the rest interval."
-        return None
+    if _written_rest(raw, field, _REST_CLAUSE.fullmatch(raw)):
+        return _rest_qualifier(raw)
     return f"Rest: {raw}"
 
 
