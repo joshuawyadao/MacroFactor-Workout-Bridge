@@ -1,26 +1,20 @@
 # Plan
 
-Resolve PR #34 review findings by compacting conjoined and mixed targets while retaining the context of set-specific coaching guidance.
+Address the two Codex findings on PR #34 by preserving numbered set scopes and punctuation in residual worksheet cues.
 
 ## Scope
 
-- In: First-table note compaction, preview and generated-workbook regressions, and the range policy documentation.
-- Out: Changes to structured target values, caller-selected note sources, and private training files.
+- In: First-table note compaction and two synthetic XLSX regressions.
+- Out: Changes to structured program targets, private training files, and unrelated review feedback.
 
 ## Action items
 
-- [x] Reproduce the duplicate conjoined targets and detached set-specific RIR cue through the workbook export.
-- [x] Recognize conjoined rep and RIR clauses and explicit redundant rest text in the Reps cell.
-- [x] Keep scoped or conditional target guidance intact when uniform program fields cannot express it.
-- [x] Add regressions for both conjunction orders, the rest field, and qualified targets.
-- [x] Clarify where the original coach ranges remain available after a range policy selects a value.
-- [x] Run focused and full verification and prepare the branch for a fresh PR review.
+- [x] Read the two Codex threads and identify their generated-workbook failure modes.
+- [ ] Preserve authored target text for numbered subsets of sets, verify it, and save that feedback item.
+- [ ] Keep a contiguous residual cue and its punctuation when stripping targets, verify it, and save that feedback item.
+- [ ] Confirm both changes through the source and output audits and run the complete suite.
+- [ ] Verify documentation coverage in Program Generation and prepare a fresh review on the final head.
 
 ## Open questions
 
 - None.
-
-## Validation
-
-- Both new generated-workbook regressions failed before the formatter fixes and passed afterward. The range test also verifies that the raw set and rest ranges stay in prescription provenance.
-- Passed 33 focused tests, all 640 tests in the canonical offscreen suite, Python compilation, and Git whitespace checks.
