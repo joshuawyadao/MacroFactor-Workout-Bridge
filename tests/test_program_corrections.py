@@ -150,7 +150,7 @@ class ProgramCorrectionTests(unittest.TestCase):
             "Maintain control through the movement.",
             "Perform AMRAP reps.",
         ))
-        config = self.config()
+        config = load_config(self.config_path)
         block = next(option for option in discover_program_blocks(self.coach, config)
                      if option.sheet == "Synthetic Block")
         self.assertTrue(audit_coach_program(self.coach, config, block, report).passed)
