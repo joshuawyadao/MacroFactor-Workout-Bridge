@@ -133,8 +133,9 @@ _REP_SEPARATOR = re.compile(
 _TARGET_CONJUNCTION = re.compile(r"\s+and\s+", re.I)
 _SCOPED_TARGET_CUE = re.compile(
     r"^(?:(?:only|except|if|unless|when|until|before|after)\b|timed$"
-    r"|(?:(?:on|for)\s+)?(?:the\s+)?(?:first|last|final|top|working|warm[ -]?up|back[ -]?off)\s+sets?\b"
-    r"|(?:on|for)\s+(?:the\s+)?set\s+\d+\b)", re.I,
+    r"|(?:(?:on|for)\s+)?(?:the\s+)?(?:first|last|final|top|working|warm[ -]?up|back[ -]?off)"
+    r"\s+(?:\d+\s+)?sets?\b"
+    r"|(?:(?:on|for)\s+)?(?:the\s+)?sets?\s+(?:#\s*)?\d+\b)", re.I,
 )
 
 

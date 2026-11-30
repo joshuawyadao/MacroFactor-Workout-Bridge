@@ -169,6 +169,19 @@ class ProgramRowNotesTests(unittest.TestCase):
         self.assertIn(first_set_reps, cells["D5"].value)
         self.assertEqual((cells["G4"].value, cells["K4"].value), (1, 1))
 
+    def test_preserves_rir_targets_for_numbered_subsets_of_sets(self):
+        last_two = "8-12 reps, 1 RIR (last 2 sets only)"
+        numbered = "8-12 reps, 1 RIR (for sets 1-2)"
+        self.cells.update(G7=last_two, G8=numbered)
+        self.payload["program"]["defaults"]["rir"] = 1
+        config, block, report = self.preview()
+        self.assertTrue(report.generation_safe, report.blocking_issues)
+        self.assertTrue(audit_coach_program(self.coach, config, block, report).passed)
+        generate_program(report, self.template, self.output)
+        cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
+        self.assertIn(last_two, cells["D4"].value)
+        self.assertIn(numbered, cells["D5"].value)
+
     def test_ordered_reps_and_per_side_set_targets_keep_only_the_qualifier(self):
         self.cells.update(F7="2 each side", G7="6,8", H7="90 sec max")
         config, block, report = self.preview()

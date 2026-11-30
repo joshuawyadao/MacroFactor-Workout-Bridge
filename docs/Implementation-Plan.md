@@ -10,7 +10,7 @@ Address the two Codex findings on PR #34 by preserving numbered set scopes and p
 ## Action items
 
 - [x] Read the two Codex threads and identify their generated-workbook failure modes.
-- [ ] Preserve authored target text for numbered subsets of sets, verify it, and save that feedback item.
+- [x] Preserve authored target text for numbered subsets of sets and verify it in generated workbooks.
 - [ ] Keep a contiguous residual cue and its punctuation when stripping targets, verify it, and save that feedback item.
 - [ ] Confirm both changes through the source and output audits and run the complete suite.
 - [ ] Verify documentation coverage in Program Generation and prepare a fresh review on the final head.
