@@ -32,7 +32,7 @@ class ProgramRowNotesTests(unittest.TestCase):
         self.config_path, self.output = self.root / "config.json", self.root / "output.xlsx"
         self.payload = {
             "program": {"prescription_source": "base", "week_pair_layout": "plan_then_result",
-                        "preserve_coach_notes": True, "notes_mode": "concise",
+                        "preserve_coach_notes": True,
                         "allow_blank_targets": True, "exclude_warmups": True,
                         "defaults": {"set_type": "standard", "rep_min": 8, "rep_max": 12}},
             "exercises": [{"canonical": "Synthetic Row", "coach_aliases": [
@@ -75,7 +75,7 @@ class ProgramRowNotesTests(unittest.TestCase):
         self.assertTrue(report.generation_safe, report.blocking_issues)
         first, second = [e for e in report.program.days[0].exercises if not e.excluded]
         self.assertEqual(first.prescriptions[0].notes, (
-            "Horizontal Row", "Single arm row with pad", "Reps: 12-20 each side"))
+            "Horizontal Row", "Single arm row with pad", "Reps are per side."))
         self.assertEqual(second.prescriptions[0].notes, (
             "Machine Row", "Both arms row with neutral handles"))
         self.assertIn("configured_notes_not_applied", {i.code for i in report.issues})
@@ -87,6 +87,68 @@ class ProgramRowNotesTests(unittest.TestCase):
         self.assertNotIn("Single arm", notes[1])
         for sentinel in ("BORROWED", "WEEK ONE", "COMPLETED", "Warmup", "BELOW ROW"):
             self.assertNotIn(sentinel, "\n".join(notes))
+
+    def test_default_keeps_only_cues_when_targets_are_written(self):
+        raw_reps = "0-1 RIR (rep range is (8 to 12), Control the eccentric)"
+        self.cells.update(D7="Row", F7="1 to 2 sets", G7=raw_reps, H7="90-120 sec rest",
+                          G8=raw_reps, H8="2 minutes (timed)")
+        self.payload["program"].update(rest_range_policy="upper", set_count_range_policy="upper")
+        self.payload["program"]["defaults"]["rir"] = 1
+        self.payload["exercises"][0]["program_base_overrides"] = {
+            "reps": {"expected": raw_reps, "value": "8-12"},
+        }
+        config, block, report = self.preview()
+        self.assertTrue(report.generation_safe, report.blocking_issues)
+        self.assertEqual(config.program.notes_mode, "concise")
+        self.assertTrue(audit_coach_program(self.coach, config, block, report).passed)
+        generate_program(report, self.template, self.output)
+        cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
+        self.assertEqual(cells["D4"].value, "Single arm row with pad\nControl the eccentric")
+        self.assertEqual(cells["D5"].value, "Machine Row\nBoth arms row with neutral handles\n"
+                         "Control the eccentric\nTime the rest interval.")
+        self.assertEqual([cells[ref].value for ref in ("E4", "F4", "G4", "H4")],
+                         ["Standard Set", "8 - 12", 1, 120])
+
+    def test_preserves_base_targets_when_program_fields_cannot_represent_them(self):
+        self.cells.update(G7="1-2 reps in reserve, 8-12 reps", G8="1-2 reps in reserve, 8-12 reps")
+        self.payload["exercises"][0]["program_base_overrides"] = {
+            "reps": {"expected": self.cells["G7"], "value": "8-12"},
+        }
+        config, block, report = self.preview()
+        self.assertTrue(report.generation_safe, report.blocking_issues)
+        self.assertTrue(audit_coach_program(self.coach, config, block, report).passed)
+        rx = report.program.days[0].exercises[1].prescriptions[0]
+        self.assertIsNone(rx.rir.value)
+        self.assertEqual(rx.notes, ("Horizontal Row", "Single arm row with pad", "1-2 reps in reserve"))
+        self.payload["exercises"][0]["program_blank_rep_targets"] = True
+        _, _, report = self.preview()
+        self.assertTrue(report.generation_safe, report.blocking_issues)
+        rx = report.program.days[0].exercises[1].prescriptions[0]
+        self.assertIsNone(rx.rep_min.value)
+        self.assertIn("Reps: 1-2 reps in reserve, 8-12 reps", rx.notes)
+
+    def test_selected_week_rir_compacts_base_text_without_removing_rpe(self):
+        raw_reps = "1-2 reps in reserve each set: 8 reps, RPE: 8, Pause at the top"
+        self.cells.update(G7=raw_reps, G8=raw_reps, J7="2 RIR", J8="2 RIR")
+        self.payload["program"]["prescription_source"] = "selected_week"
+        self.payload["exercises"][0]["program_base_overrides"] = {
+            "reps": {"expected": raw_reps, "value": "8"},
+        }
+        _, _, report = self.preview()
+        self.assertTrue(report.generation_safe, report.blocking_issues)
+        generate_program(report, self.template, self.output)
+        cells = XlsxPackage(self.output).sheet_snapshot("Training Programs").cells
+        self.assertEqual(cells["D4"].value, "Horizontal Row\nSingle arm row with pad\nRPE: 8\nPause at the top")
+        self.assertEqual((cells["F4"].value, cells["G4"].value), ("8 - 8", 2))
+
+    def test_ordered_reps_and_per_side_set_targets_keep_only_the_qualifier(self):
+        self.cells.update(F7="2 each side", G7="6,8", H7="90 sec max")
+        config, block, report = self.preview()
+        self.assertTrue(report.generation_safe, report.blocking_issues)
+        self.assertTrue(audit_coach_program(self.coach, config, block, report).passed)
+        rx = report.program.days[0].exercises[1].prescriptions[0]
+        self.assertEqual(rx.notes, ("Horizontal Row", "Single arm row with pad",
+                                    "Sets are per side.", "Rest is a maximum."))
 
     def test_full_notes_are_also_row_scoped(self):
         self.payload["program"]["notes_mode"] = "full"
@@ -124,7 +186,8 @@ class ProgramRowNotesTests(unittest.TestCase):
         self.assertIsNone(rx.rep_min.value)
         self.assertIsNone(rx.rep_max.value)
         self.assertEqual(rx.rest_seconds.value, 90)
-        self.assertIn("Duration: 30sec eachleg", rx.notes)
+        self.assertIn("Duration is per side.", rx.notes)
+        self.assertNotIn("30sec", "\n".join(rx.notes))
         from macrofactor_bridge.cli import _print_program_report
         rendered = StringIO()
         with redirect_stdout(rendered):
@@ -198,6 +261,10 @@ class ProgramRowNotesTests(unittest.TestCase):
                     load_config(self.config_path)
         config, _, _ = self.preview()
         self.assertEqual(config.program.notes_source, "left_table_row")
+        self.assertEqual(config.program.notes_mode, "concise")
+        self.payload["program"]["notes_source"] = "reviewed"
+        config, _, _ = self.preview()
+        self.assertEqual(config.program.notes_mode, "full")
 
 
 if __name__ == "__main__":

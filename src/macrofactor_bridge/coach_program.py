@@ -1359,7 +1359,7 @@ def _prescriptions(
             sheet=sheet, day=day.label, exercise=exercise, issues=issues,
             suppress_blockers=suppress_blockers,
         )
-        if notes_policy and config.program.notes_mode == "concise":
+        if notes_policy and config.program.notes_source == "reviewed" and config.program.notes_mode == "concise":
             concise = list(rule.program_notes) if rule and rule.program_notes is not None else []
             variation = base_raw.get("variation")
             if (not rule or rule.program_notes is None) and variation and (
@@ -1416,7 +1416,7 @@ def _prescriptions(
                 ))
             prescription = replace(prescription, notes=(left_table_row_notes(
                 original_base, rule.canonical if rule else None,
-                mode=config.program.notes_mode,
+                mode=config.program.notes_mode, prescription=prescription,
                 retain_rep_guidance=blank_rep_targets or (
                     config.program.minimum_rep_policy == "notes_only" and bool(rep_range and maximum is None)
                 ),

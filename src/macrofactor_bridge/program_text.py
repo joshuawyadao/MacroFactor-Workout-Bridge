@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from .program_models import CyclePrescription, PrescriptionField
+
 
 _SPELLING_CORRECTIONS = {
     "coutn": "count",
@@ -101,15 +103,140 @@ def prepare_program_notes(notes: Iterable[str], policy: str) -> tuple[str, ...]:
     ))
 
 
+_NUMBER_RANGE = r"(?P<low>\d+)(?:\s*(?:[-–—]|to)\s*(?P<high>\d+))?"
+_PER_SIDE = r"(?P<side>\s*(?:(?:ea\.?|each)(?:\s*(?:leg|side))?|per\s+(?:leg|side)))?"
+_COUNT_CLAUSE = re.compile(
+    rf"{_NUMBER_RANGE}(?:\s+(?:working\s+)?sets?(?:\s+working)?)?{_PER_SIDE}", re.I,
+)
+_REP_CLAUSE = re.compile(
+    rf"(?:(?P<start>start|aim for)\s+)?"
+    rf"(?:(?P<intro>(?:(?:medium|higher|lower)\s+)?(?:rep\s+)?range(?:\s+is)?)\s+)?"
+    rf"{_NUMBER_RANGE}(?:\s+(?P<unit>reps?(?:\s+range)?|range))?{_PER_SIDE}"
+    r"(?:\s+(?:again|here))?(?:\s+and\s+(?P<cue>.+))?", re.I,
+)
+_RIR_CLAUSE = re.compile(
+    rf"(?:(?P<prefix>rir)\s*:?\s*)?{_NUMBER_RANGE}(?:\s*(?P<unit>rir|reps?\s+in\s+reserve))?"
+    r"(?:\s+(?:per|each)\s+set)?", re.I,
+)
+_TIME_UNIT = r"(?P<unit>s|sec(?:ond)?s?|m|min(?:ute)?s?)"
+_DURATION_CLAUSE = re.compile(rf"(?P<low>\d+)\s*{_TIME_UNIT}{_PER_SIDE}", re.I)
+_REST_CLAUSE = re.compile(
+    rf"{_NUMBER_RANGE}\s*{_TIME_UNIT}(?:\s+rest)?(?:\s+(?P<maximum>max)|\s*\((?P<timed>timed)\))?",
+    re.I,
+)
+_RANGE_INTRO = re.compile(
+    r"\b((?:(?:medium|higher|lower)\s+)?(?:rep\s+)?range(?:\s+is)?)[\s,:]*\(?\s*(?=\d)", re.I,
+)
+_REP_SEPARATOR = re.compile(
+    r"\s*(?:[,;()]|(?<=rir):(?=\s*[a-z])|(?<=each set):|(?<=per set):)\s*", re.I,
+)
+
+
+def _bounds(match: re.Match[str]) -> tuple[int, int]:
+    low = int(match["low"])
+    return low, int(match["high"]) if match["high"] else low
+
+
+def _in_range(value: int | str | None, bounds: tuple[int, int]) -> bool:
+    low, high = bounds
+    return type(value) is int and low <= value <= high
+
+
+def _count_note(raw: str, field: PrescriptionField) -> str | None:
+    match = _COUNT_CLAUSE.fullmatch(raw)
+    if match is not None and (
+        _in_range(field.value, _bounds(match))
+        or field.value is not None and field.source in {
+            "config_reviewed_override", "config_program_expansion",
+        } and field.raw_text == raw
+    ):
+        return "Sets are per side." if match["side"] else None
+    return f"Sets: {raw}"
+
+
+def _rep_notes(
+    raw: str, prescription: CyclePrescription, retain_rep_guidance: bool,
+) -> tuple[str, ...]:
+    duration = prescription.duration_seconds
+    timed = _DURATION_CLAUSE.fullmatch(raw)
+    if timed and duration and duration.value is not None and duration.raw_text == raw:
+        return ("Duration is per side.",) if timed["side"] else ()
+    if prescription.set_rep_targets and re.fullmatch(r"\d+(?:\s*,\s*\d+)+", raw):
+        ordered = tuple(int(value) for value in raw.split(","))
+        targets = tuple((target.minimum.value, target.maximum.value) for target in prescription.set_rep_targets)
+        if targets == tuple((value, value) for value in ordered) or all(
+            target.minimum.source == "config_reviewed_override" and target.minimum.raw_text == raw
+            for target in prescription.set_rep_targets
+        ):
+            return ()
+
+    clauses = list(filter(None, _REP_SEPARATOR.split(_RANGE_INTRO.sub(r"\1 ", raw))))
+    resolved_reps = prescription.rep_min.value, prescription.rep_max.value
+    reviewed_reps = (
+        len(clauses) == 1 and prescription.rep_min.source == "config_reviewed_override"
+        and prescription.rep_min.raw_text == raw
+        and all(value is not None for value in resolved_reps)
+    )
+    remaining: list[str] = []
+    per_side = False
+    trimmed = False
+    after_rir = False
+    for index, clause in enumerate(clauses):
+        rir = _RIR_CLAUSE.fullmatch(clause)
+        if rir and (rir["prefix"] or rir["unit"]):
+            if _in_range(prescription.rir.value, _bounds(rir)):
+                trimmed = True
+            else:
+                remaining.append(clause)
+            after_rir = True
+            continue
+        reps = _REP_CLAUSE.fullmatch(clause)
+        # Later bare numbers can be loads or other cues. An adjacent RIR
+        # clause is a known mixed target format.
+        if (reps and (index == 0 or after_rir or any(reps[key] for key in ("start", "intro", "unit", "side")))
+                and (_bounds(reps) == resolved_reps or reviewed_reps)):
+            trimmed = True
+            per_side |= bool(reps["side"])
+            if cue := reps["cue"]:
+                remaining.append(cue[0].upper() + cue[1:])
+        else:
+            remaining.append(clause)
+        after_rir = False
+    if trimmed:
+        return (*remaining, "Reps are per side.") if per_side else tuple(remaining)
+    # A numeric cell with no usable target can be an Excel date serial.
+    if raw.isdecimal() and not retain_rep_guidance and resolved_reps == (None, None):
+        return ()
+    label = "Duration" if timed else "Reps"
+    return (f"{label}: {raw}",)
+
+
+def _rest_note(raw: str, field: PrescriptionField) -> str | None:
+    match = _REST_CLAUSE.fullmatch(raw)
+    if match and type(field.value) is int:
+        unit = 60 if match["unit"].lower().startswith("m") else 1
+        low, high = _bounds(match)
+        if _in_range(field.value, (low * unit, high * unit)):
+            if match["maximum"]:
+                return "Rest is a maximum."
+            if match["timed"]:
+                return "Time the rest interval."
+            return None
+    if type(field.value) is int and field.raw_text == raw and field.source.startswith("coach"):
+        # The prescription parser also accepts repeated units and configured unitless rests.
+        if re.search(r"\s+max$", raw, re.I):
+            return "Rest is a maximum."
+        if re.search(r"\(timed\)$", raw, re.I):
+            return "Time the rest interval."
+        return None
+    return f"Rest: {raw}"
+
+
 def left_table_row_notes(
     raw: dict[str, str], canonical: str | None, *, mode: str,
-    retain_rep_guidance: bool = False,
+    prescription: CyclePrescription, retain_rep_guidance: bool = False,
 ) -> tuple[str, ...]:
-    """Format only literal cells from one exercise row, never rule/week context.
-
-    Concise mode removes plain structured targets. Qualifiers, time units and
-    unilateral wording stay verbatim so the display cannot discard their intent.
-    """
+    """Keep literal own-row guidance that the resolved program fields do not convey."""
     if mode == "full":
         return tuple(f"Coach {key}: {value}" for key, value in raw.items() if value)
     notes: list[str] = []
@@ -117,21 +244,23 @@ def left_table_row_notes(
         "standard", "standard set", "standard sets", "straight set", "straight sets",
         "myo", "myo set", "myo sets", "superset", "super set", "warmup", "warm up",
     }
+    canonical_name = (canonical or "").casefold()
+    own_names = {canonical_name}
     for key in ("style", "variation"):
         value = raw.get(key, "")
-        if value and value.casefold() != (canonical or "").casefold() and (
-            key != "style" or value.casefold() not in generic_styles
-        ):
-            notes.append(value)
-    plain_reps = r"\d+(?:\s*(?:-|–|to)\s*\d+)?(?:\s+reps?(?:\s+range)?)?"
-    for key, plain in (
-        ("sets", r"\d+"), ("reps", plain_reps),
-        ("rest", r"\d+(?:\s*(?:-|–|to)\s*\d+)?\s*(?:s|sec(?:ond)?s?|m|min(?:ute)?s?)"),
-    ):
-        value = raw.get(key, "")
-        if value and (key == "reps" and retain_rep_guidance or not re.fullmatch(plain, value, re.I)):
-            label = "Duration" if key == "reps" and re.fullmatch(
-                r"\d+\s*(?:s|sec(?:ond)?s?|m|min(?:ute)?s?)(?:\s*(?:ea\.?|each)(?:\s*(?:leg|side))?)?", value, re.I
-            ) else key.capitalize()
-            notes.append(f"{label}: {value}")
+        name = value.casefold()
+        if not value or name in own_names:
+            continue
+        if key == "style" and (name in generic_styles or f" {name} " in f" {canonical_name} "):
+            continue
+        if canonical and (qualified := re.fullmatch(rf"{re.escape(canonical)}\s*\((.+)\)", value, re.I)):
+            value = qualified[1]
+        notes.append(value)
+        own_names.add(name)
+    if raw.get("sets") and (sets := _count_note(raw["sets"], prescription.set_count)):
+        notes.append(sets)
+    if raw.get("reps"):
+        notes.extend(_rep_notes(raw["reps"], prescription, retain_rep_guidance))
+    if raw.get("rest") and (rest := _rest_note(raw["rest"], prescription.rest_seconds)):
+        notes.append(rest)
     return tuple(dict.fromkeys(notes))

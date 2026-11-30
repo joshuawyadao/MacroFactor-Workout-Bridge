@@ -119,7 +119,7 @@ Part 2 reuses exact exercise identities but adds policy choices. Keep a separate
 | `minimum_rep_policy` | `block` | `notes_only` requires both blank targets and preserved notes; does not invent a maximum. |
 | `notes_source` | `left_table_row` | Only own-row base cells can supply notes. Explicit `reviewed` retains legacy configured/selected-week cues; see the program guide. |
 | `exercise_name_references` | `[]` | Private native program/log paths relative to this config; exact names must appear in these or the selected program template. |
-| `notes_mode`, `note_text_policy` | `full`, `verbatim` | `concise` trims repetition; `conservative` uses only the explicit text-cleanup allow-list. |
+| `notes_mode`, `note_text_policy` | `concise` for `left_table_row`, `full` for `reviewed`. Text policy defaults to `verbatim`. | Concise row notes omit numeric targets represented by program fields and retain remaining coach cues. `conservative` uses the explicit text-cleanup allow-list. |
 | `exclude_warmups`, `exclude_cardio`, `exclude_empty_days` | `false` | Opt-in exclusions with preview evidence; populated days cannot masquerade as empty. |
 | `resize_template_workouts`, `use_day_designations` | `false` | Guarded row-group resize and reviewed day subtitles respectively. |
 | `defaults` | Targets unset | `rep_min`, `rep_max`, `rir`, `rest_seconds`, and `set_type` never override coach values; rep bounds must be supplied together. |

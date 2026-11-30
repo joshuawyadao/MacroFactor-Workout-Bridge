@@ -44,7 +44,7 @@ class ProgramConfig:
     prescription_source: str = "selected_week"
     base_cycle_count: int | None = None
     exclude_empty_days: bool = False
-    notes_mode: str = "full"
+    notes_mode: str = "concise"
     note_text_policy: str = "verbatim"
     notes_source: str = "left_table_row"
     exercise_name_references: tuple[str, ...] = ()
