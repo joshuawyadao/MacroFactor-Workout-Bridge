@@ -363,17 +363,20 @@ def audit_program_source_rows(
                     rule = next((rule for rule in matches if rule.canonical == (
                         exercise.expansion.parent_canonical if exercise.expansion else exercise.macrofactor_name
                     )), None)
-                    expected = prepare_program_notes(left_table_row_notes(
-                        raw, rule.canonical if rule else None, mode=config.program.notes_mode,
-                        retain_rep_guidance=bool(rule and rule.program_blank_rep_targets) or (
-                            config.program.minimum_rep_policy == "notes_only" and bool(
-                                re.fullmatch(r"\d+\+\s*(?:reps?)?", raw.get("reps", ""), re.I)
-                            )
-                        ),
-                    ), config.program.note_text_policy) if config.program.preserve_coach_notes else ()
-                    if any(rx.notes != expected for rx in exercise.prescriptions):
-                        fail("notes", "Notes differ from this exercise's own literal left-table row",
-                             day=header.label, cell=exercise.source_cell)
+                    retain_rep_guidance = bool(rule and rule.program_blank_rep_targets) or (
+                        config.program.minimum_rep_policy == "notes_only" and bool(
+                            re.fullmatch(r"\d+\+\s*(?:reps?)?", raw.get("reps", ""), re.I)
+                        )
+                    )
+                    for rx in exercise.prescriptions:
+                        expected = prepare_program_notes(left_table_row_notes(
+                            raw, rule.canonical if rule else None, mode=config.program.notes_mode,
+                            prescription=rx, retain_rep_guidance=retain_rep_guidance,
+                        ), config.program.note_text_policy) if config.program.preserve_coach_notes else ()
+                        if rx.notes != expected:
+                            fail("notes", "Notes differ from this exercise's own literal left-table row",
+                                 day=header.label, cell=exercise.source_cell)
+                            break
             preview_day = next(preview_days, None)
         elif config.program.exclude_empty_days and not source_rows and not _has_authored_table_content(
                 header, end_row=end, rows=rows):
@@ -915,7 +918,7 @@ def _audit_prescriptions(snapshot, header, row, raw, rule, child, exercise,
         if config.program.notes_source == "left_table_row":
             expected_notes = prepare_program_notes(left_table_row_notes(
                 raw, rule.canonical, mode=config.program.notes_mode,
-                retain_rep_guidance=blank_reps or minimum_notes,
+                prescription=rx, retain_rep_guidance=blank_reps or minimum_notes,
             ), config.program.note_text_policy) if config.program.preserve_coach_notes else ()
             if rx.notes != expected_notes:
                 fail("notes", "Notes differ from this exercise's own literal left-table row")

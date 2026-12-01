@@ -1,22 +1,20 @@
 # Plan
 
-Format confirmed partial reps as `+Np` in coach-workbook results and integrate the rep review editor with the current transfer logic.
+Address the two Codex findings on PR #34 by preserving numbered set scopes and punctuation in residual worksheet cues.
 
 ## Scope
 
-- In: Part 1 rep confirmations, compact workbook notation, desktop and CLI previews, dated correction compatibility, tests and documentation.
-- Out: Source workbooks, numeric history, installed app bundles, and private workout data.
+- In: First-table note compaction and two synthetic XLSX regressions.
+- Out: Changes to structured program targets, private training files, and unrelated review feedback.
 
 ## Action items
 
-- [x] Compare the reviewed tracker with prior export values and review transfer documentation, tests, and the existing rep-confirmation branch.
-- [x] Checkpoint this plan on `codex/separate-full-partial-reps` and integrate the current `origin/main`.
-- [x] Render confirmed full and partial counts as `8+3p` for regular sets, myo sets, drop sets, and eligible supersets. Keep source reps numeric and support explicit splits on exported integers.
-- [x] Compose rep review with dated result corrections, current load grouping, and stale-input protection. Preserve raw decimal transfer when rep review is disabled.
-- [x] Update the formatter, transfer, and desktop regressions. Cover an integer and a fractional export, unchanged myo mini-set notation, and precedence for a valid dated correction.
-- [x] Update Architecture, Configuration, CLI Reference, and Desktop Guide. Verify the selected-date review and private confirmation storage described in Local File Workflow.
-- [x] Run focused transfer and desktop tests, the full offscreen suite, compilation, and diff checks.
-- [x] Stage the resolved integration and save it on the existing branch. Publication and hosted verification are tracked in [PR #28](https://github.com/joshuawyadao/MacroFactor-Workout-Bridge/pull/28).
+- [x] Read the two Codex threads and identify their generated-workbook failure modes.
+- [x] Preserve authored target text for numbered subsets of sets and verify it in generated workbooks.
+- [x] Keep a contiguous residual cue and its punctuation when stripping targets, with a generated-workbook check.
+- [x] Stabilize the existing note-cleanup test by reusing the name reference verified in its preview.
+- [x] Confirm both changes through the source and output audits and run the complete suite.
+- [x] Document how residual punctuation is preserved and prepare the final head for review.
 
 ## Open questions
 
@@ -24,11 +22,6 @@ Format confirmed partial reps as `+Np` in coach-workbook results and integrate t
 
 ## Validation
 
-- Plan checkpoint `9706320`. Integrated main at `f69d85b`.
-- Passed 92 focused tests, all 634 tests in the canonical offscreen suite, Python compilation, and Git whitespace checks.
-- Independent review checked confirmation precedence, stale inputs, and shared workbook targets. Synthetic test data covered both integer and fractional exports.
-
-## Prior work
-
-- [Rep-confirmation design, reviews, and validation](https://github.com/joshuawyadao/MacroFactor-Workout-Bridge/blob/9f97f3c1bce953ab62d6e7d55a100657b11961d3/docs/Implementation-Plan.md)
-- [Main CI verification record](https://github.com/joshuawyadao/MacroFactor-Workout-Bridge/blob/f69d85bbae3c7ddf96d690c20d8191937b1cb09c/docs/Implementation-Plan.md)
+- Both Codex regressions failed before their fixes and passed afterward against generated notes. The tests cover named and numbered set scopes, comma-delimited tempo, and a cue with internal parentheses.
+- The existing conservative-cleanup fixture rewrote its hashed name reference during the test. Reusing the previewed reference preserves the production integrity check and the test's existing assertions.
+- Passed 71 focused program tests, all 642 tests in the canonical offscreen suite, Python compilation, and Git whitespace checks.
