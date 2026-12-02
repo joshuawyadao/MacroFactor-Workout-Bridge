@@ -23,7 +23,7 @@ flowchart LR
 
 Inspect the block, preview its prescriptions, resolve blockers, then generate a new file and verify it manually in MacroFactor. For many blocks, use [batch review](Program-Batch.md).
 
-**On this page:** [Inspect and preview](#inspect-and-preview) · [Verified names and time targets](#verified-exercise-names-and-duration-targets) · [Base programs](#initial-base-program-and-workout-names) · [Reviewed corrections](#reviewed-corrections-and-concise-notes) · [Sequential expansion](#reviewed-sequential-exercises-from-one-row) · [Import policies](#other-import-policies) · [Generate](#generate-a-candidate).
+**On this page:** [Inspect and preview](#inspect-and-preview) · [Verified names and time targets](#verified-exercise-names-and-duration-targets) · [Base programs](#initial-base-program-and-workout-names) · [A/B workout rotation](#ab-workout-rotation) · [Reviewed corrections](#reviewed-corrections-and-concise-notes) · [Sequential expansion](#reviewed-sequential-exercises-from-one-row) · [Import policies](#other-import-policies) · [Generate](#generate-a-candidate).
 
 ## Inspect and preview
 
@@ -95,6 +95,19 @@ For a reviewed base block with **no literal week headers at all**, optional `pro
 Optional `program.exclude_empty_days: true` omits only day headings that have no coach-authored base-table content through the next day heading or reviewed final-day reference boundary. Preview records one warning and skipped item per omitted heading, while populated days and days whose rows are all explicitly excluded remain visible. Exported workout order is renumbered without changing the source day labels. The default is false.
 
 Set `program.use_day_designations: true` to name exported workouts from the unique text beneath each day heading in the same discovered column. The report preserves the original identifier (including fractional days), full designation and source cell. No sheet, row or column is hard-coded. Missing designations use the original label; ambiguous or formula-driven designations warn and fall back without borrowing another day's title.
+
+## A/B workout rotation
+
+For a workout such as Legs A/B, the first-table **Style** cells should start with `A Week` or `B Week`, such as `A Week Compound` and `B Week Move 2`. Capitalization is flexible. Each alternating workout needs included exercises for both sides. Untagged exercises are shared and stay active in every cycle. Keep the members of a superset on the same side.
+
+Add `--alternating-week-start B` to both `program-preview` and `program-generate` to start with B, or choose `A` to start with A. You can also set `"alternating_week_start": "B"` under `program` in the block's configuration. The CLI flag overrides that setting. The chosen side applies to the **first included cycle**. The preview shows the resulting sequence and the side of each tagged exercise.
+
+| Start | Cycle 1 | Cycle 2 | Cycle 3 | Cycle 4 |
+| --- | --- | --- | --- | --- |
+| A | A | B | A | B |
+| B | B | A | B | A |
+
+Use a single-cycle-layout direct Export Program template. Generation writes a complete table for each selected cycle and sets MacroFactor's `Skipped` field on exercises for the opposite side. Both sides need verified exercise names and count toward day row capacity. The independent audit checks each cycle's flags, prescriptions, and notes. Concise first-table notes drop the rotation label and position markers such as `Compound` or `Move 2` and keep any remaining coach cues.
 
 ## Reviewed corrections and concise notes
 
@@ -216,7 +229,7 @@ PYTHONPATH=src python3 -m macrofactor_bridge program-generate \
 
 The generator writes only to a new `.xlsx` path. It rechecks the source, template and exercise-name reference hashes before and after writing, preserves their bytes, retains the template worksheet layout and formatting, rebuilds shared strings so replaced template content is not carried forward, and verifies every unrelated OOXML package member byte-for-byte.
 
-The verified export proves one repeated cycle layout, including active sets with blank rep, RIR, and rest targets. Generation requires all selected coach weeks or explicitly configured base cycles to resolve to identical set count, ordered types, rep range, duration targets, RIR, rest, and notes for each exercise. The included day count must fit the guarded template-resize policy and sets must fit its discovered capacity. Provided RIR values must be integers from 0 through 6; blank targets require explicit policy provenance. Standard sets, explicitly configured standard/myo sequences, and separately grouped standard supersets are writable. A program with different cycle prescriptions or drop-set encoding needs a direct export demonstrating that structure before support can be implemented.
+Ordinary generation writes one repeated cycle table and requires identical resolved prescriptions and notes across all selected cycles. Opt-in [A/B rotation](#ab-workout-rotation) writes the resolved prescriptions and notes into individual cycle tables. The included day count must fit the guarded template-resize policy and sets must fit its discovered capacity. Provided RIR values must be integers from 0 through 6, and blank targets require explicit policy provenance. Standard sets, explicitly configured standard/myo sequences, and separately grouped standard supersets are writable.
 
 The small mixed-set reference omits rep-range columns when all targets are blank. It proves the type values but is not a full-layout generation template: the current generator still requires Type, Rep Range, RIR and Rest columns for each set and merged workout groups. Keep using a verified full-layout template for the candidate. Compatibility remains unverified until the user manually imports the generated file into MacroFactor.
 

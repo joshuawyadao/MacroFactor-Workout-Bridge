@@ -25,6 +25,8 @@ After installation, `.venv/bin/macrofactor-bridge` and `.venv/bin/macrofactor-wo
 
 Part 1 uses optional `--sheet` / `--week` selections; omitted selections prompt when needed. Program commands also use `--block` and repeatable `--week`; base mode can derive all weeks or an explicitly configured headerless duration. Use explicit selections in scripts.
 
+Pass `--alternating-week-start A` or `--alternating-week-start B` to `program-preview` and `program-generate` for an [A/B workout](Program-Generation.md#ab-workout-rotation). The flag overrides the block configuration and starts the rotation on the first included cycle.
+
 ## Weekly workbook transfer
 
 Create and review [your mapping](Configuration.md) first. Paths and dates below are examples; substitute the selected inputs and real inclusive workout dates. Run `preview` and review its warnings before repeating the selection with `apply`. The CLI does not load a saved preview JSON as authorization.

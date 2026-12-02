@@ -165,6 +165,23 @@ class ProgramBatchTests(unittest.TestCase):
         self.assertEqual(counts, [3, 2, 3])
         self.assertEqual(json.loads(self.config.read_text()), self.payload)
 
+    def test_block_configuration_applies_an_a_b_rotation_only_to_the_selected_block(self):
+        cells = self.sheets[1][1]
+        cells["D7"] = "A Week Compound"
+        cells["D8"] = "B week Move 2"
+        write_batch_coach(self.coach, self.sheets)
+        scoped = json.loads(json.dumps(self.payload))
+        scoped["program"]["alternating_week_start"] = "B"
+        (self.root / "scoped.json").write_text(json.dumps(scoped))
+        report = self.run_batch(manifest={
+            "block_configs": [{"sheet": "Middle", "block": "block-1", "config": "scoped.json"}],
+        })
+        self.assertEqual([item["status"] for item in report.results], ["generated"] * 3, report.to_dict())
+        families = [item["contract"]["family"] for item in report.results]
+        self.assertNotIn("skipped_exercise_positions", families[0])
+        self.assertEqual(families[1]["skipped_exercise_positions"], [[[1]], [[2]]])
+        self.assertNotIn("skipped_exercise_positions", families[2])
+
     def test_shared_block_specific_policy_is_rejected_before_writes(self):
         self.payload["exercises"][0]["program_notes"] = ["Block-specific cue"]
         self.config.write_text(json.dumps(self.payload))

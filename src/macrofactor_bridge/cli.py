@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -124,6 +125,10 @@ def _print_program_report(report) -> None:
     if report.program is not None:
         print(f"Prescription source: {report.program.prescription_source}; "
               f"{len(report.program.cycles)} cycle(s). {report.program.cycle_name}")
+        if report.program.has_alternating_cycles:
+            print("A/B workout rotation: " + " → ".join(
+                cycle.alternating_side for cycle in report.program.cycles
+            ))
         print(f"Program appearance: color={report.program.color or 'preserve template'}; "
               f"icon={report.program.icon or 'preserve template'} (configured overrides)")
         print(
@@ -139,6 +144,8 @@ def _print_program_report(report) -> None:
                     flags.append("custom")
                 if exercise.excluded:
                     flags.append("excluded")
+                if exercise.alternating_side:
+                    flags.append(f"side {exercise.alternating_side} only")
                 print(f"    {exercise.coach_name} -> {mapped} ({', '.join(flags)})")
                 if exercise.expansion:
                     expansion = exercise.expansion
@@ -302,6 +309,11 @@ def build_parser() -> argparse.ArgumentParser:
               "provides duration for a headerless base block"),
     )
     program_generate.add_argument("--report", help="Optional private JSON report path")
+    for parser_with_selection in (program_preview, program_generate):
+        parser_with_selection.add_argument(
+            "--alternating-week-start", choices=("A", "B"),
+            help="Start on this side and alternate in subsequent cycles for rows marked A/B Week in Style",
+        )
     program_batch = subparsers.add_parser(
         "program-batch", help="Part 2: audit all remaining base programs and consolidate private exceptions",
     )
@@ -373,6 +385,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
             return 0
         if args.command in {"program-preview", "program-generate"}:
+            if args.alternating_week_start is not None:
+                config = replace(config, program=replace(
+                    config.program, alternating_week_start=args.alternating_week_start,
+                ))
             sheet_name, block_id, weeks = _resolve_program_selection(args, config)
             report = build_program_preview(
                 args.workbook,
