@@ -339,6 +339,33 @@ class ProgramBatchTests(unittest.TestCase):
         self.assertEqual(report.manual_import_plan["selected"][0]["reason"], "newest selected program")
         self.assertTrue(all(not r["manual_import_verified"] for r in report.results))
 
+    def test_confirmed_a_b_workbook_covers_its_structure_and_custom_identities(self):
+        cells = self.sheets[2][1]
+        cells["D7"] = "A Week Compound"
+        cells["D8"] = "B Week Move 2"
+        write_batch_coach(self.coach, self.sheets)
+        scoped = json.loads(json.dumps(self.payload))
+        scoped["program"]["alternating_week_start"] = "B"
+        for rule in scoped["exercises"]:
+            rule["macrofactor_custom"] = True
+        (self.root / "scoped.json").write_text(json.dumps(scoped))
+        manifest = {"block_configs": [{"sheet": "Oldest", "block": "block-1", "config": "scoped.json"}]}
+        original = self.run_batch(manifest=manifest)
+        self.assertEqual([item["status"] for item in original.results], ["generated"] * 3, original.to_dict())
+        self.assertEqual(len(original.results[0]["identity_review_keys"]), 2)
+        self.assertIn("block-001", {item["item"] for item in original.manual_import_plan["selected"]})
+
+        previous = Path(original.results[0]["output"])
+        self.output = self.root / "after-a-b-import"
+        report = self.run_batch(manifest={
+            **manifest,
+            "manual_import_evidence": [{"output": str(previous), "sha256": file_sha256(previous), "confirmed": True}],
+        })
+        self.assertEqual([item["status"] for item in report.results], ["generated"] * 3, report.to_dict())
+        self.assertEqual(report.manual_import_plan["prior_evidence_count"], 1)
+        self.assertEqual([item["item"] for item in report.manual_import_plan["selected"]], ["block-003"])
+        self.assertTrue(all(not item["manual_import_verified"] for item in report.results))
+
     def test_tampered_evidence_fails_before_writes(self):
         with self.assertRaisesRegex(WorkbookError, "evidence hash"):
             self.run_batch(manifest={"manual_import_evidence": [{"output": "template.xlsx", "sha256": "0" * 64, "confirmed": True}]})

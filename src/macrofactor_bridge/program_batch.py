@@ -32,10 +32,15 @@ def _identity_key(name: str) -> str:
 
 
 def _imported_identities(path: Path) -> list[str]:
-    schema = inspect_program_template(path)
+    schema = inspect_program_template(path, allow_explicit_cycles=True)
     cells = XlsxPackage(path).sheet_snapshot(schema.sheet_name).cells
-    return sorted({_identity_key(re.sub(r" ∈ SS[1-9]\d*$", "", str(cells[
-        make_cell_reference(row, schema.exercise_column)].value))) for day in schema.days for row in day.rows})
+    names = {
+        str(cells[make_cell_reference(row, schema.exercise_column)].value)
+        for cycle in schema.cycle_tables
+        for day in cycle.days
+        for row in day.rows
+    }
+    return sorted({_identity_key(re.sub(r" ∈ SS[1-9]\d*$", "", name)) for name in names})
 
 
 @dataclass

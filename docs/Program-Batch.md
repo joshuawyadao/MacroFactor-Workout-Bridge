@@ -75,4 +75,6 @@ The manual-import plan selects representatives for uncovered structural families
 
 After an actual successful manual import, an optional `manual_import_evidence` list can contain objects with `output` (the exact tested file), `sha256` (its full lowercase SHA-256) and `confirmed: true`. The file hash must match before the run starts. Never add this declaration for an untested candidate. Evidence can reduce redundant structural/identity samples, but **every new output still has `manual_import_verified: false`**. No API, phone automation, scheduled monitor or production spreadsheet runtime is involved. Desktop integration remains a separate slice.
 
+For a confirmed A/B workbook, the batch reads exercise identities across every explicit cycle.
+
 Name references declared in shared or scoped profiles are protected by the batch input hashes, alongside coach/template/configuration inputs. Each included exact name needs native export evidence. Duration targets and inactive duration cells are included in the output audit and import-contract layout; older manual-import evidence without duration columns does not establish a new duration layout.

@@ -13,8 +13,8 @@ Address the PR #35 workbook review findings by rejecting duplicate worksheet coo
 - [x] Add a regression for duplicate addresses in later-cycle output and in the input template.
 - [x] Reject duplicate row and cell coordinates in the native program validator.
 - [x] Run the rotation and workbook audit tests, compilation, and whitespace checks before pushing.
-- [ ] Reproduce the Codex finding by reusing a generated A/B workbook as confirmed batch import evidence.
-- [ ] Load exact exercise identities from every explicit cycle of confirmed evidence and verify that the batch reuses the sample.
+- [x] Reproduce the Codex finding by reusing a generated A/B workbook as confirmed batch import evidence.
+- [x] Load exact exercise identities from every explicit cycle of confirmed evidence and verify that the batch reuses the sample.
 
 ## Open questions
 
@@ -24,3 +24,4 @@ Address the PR #35 workbook review findings by rejecting duplicate worksheet coo
 
 - The regression reproduced false passes for both duplicate cells and duplicate rows before the fix. It now checks rejection in Cycle 2 output and native template inspection.
 - Passed 83 focused tests, Python compilation, and the whitespace check.
+- Reproduced the batch setup failure with confirmed A/B import evidence, then verified that the next batch uses the prior structure and both exercise identities. Passed 84 focused tests, Python compilation, and the whitespace check.
