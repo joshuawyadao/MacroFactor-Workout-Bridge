@@ -1,20 +1,20 @@
 # Plan
 
-Address the two Codex findings on PR #34 by preserving numbered set scopes and punctuation in residual worksheet cues.
+Address the PR #35 workbook review findings by rejecting duplicate worksheet coordinates and accepting confirmed A/B workbooks as batch import evidence.
 
 ## Scope
 
-- In: First-table note compaction and two synthetic XLSX regressions.
-- Out: Changes to structured program targets, private training files, and unrelated review feedback.
+- In: Native program package validation, confirmed batch import evidence, and synthetic regressions at both workbook boundaries.
+- Out: MacroFactor import behavior, coach workbook parsing, and unrelated workbook formats.
 
 ## Action items
 
-- [x] Read the two Codex threads and identify their generated-workbook failure modes.
-- [x] Preserve authored target text for numbered subsets of sets and verify it in generated workbooks.
-- [x] Keep a contiguous residual cue and its punctuation when stripping targets, with a generated-workbook check.
-- [x] Stabilize the existing note-cleanup test by reusing the name reference verified in its preview.
-- [x] Confirm both changes through the source and output audits and run the complete suite.
-- [x] Document how residual punctuation is preserved and prepare the final head for review.
+- [x] Reproduce the false pass by duplicating an exercise cell in the generated second cycle.
+- [x] Add a regression for duplicate addresses in later-cycle output and in the input template.
+- [x] Reject duplicate row and cell coordinates in the native program validator.
+- [x] Run the rotation and workbook audit tests, compilation, and whitespace checks before pushing.
+- [x] Reproduce the Codex finding by reusing a generated A/B workbook as confirmed batch import evidence.
+- [x] Load exact exercise identities from every explicit cycle of confirmed evidence and verify that the batch reuses the sample.
 
 ## Open questions
 
@@ -22,6 +22,6 @@ Address the two Codex findings on PR #34 by preserving numbered set scopes and p
 
 ## Validation
 
-- Both Codex regressions failed before their fixes and passed afterward against generated notes. The tests cover named and numbered set scopes, comma-delimited tempo, and a cue with internal parentheses.
-- The existing conservative-cleanup fixture rewrote its hashed name reference during the test. Reusing the previewed reference preserves the production integrity check and the test's existing assertions.
-- Passed 71 focused program tests, all 642 tests in the canonical offscreen suite, Python compilation, and Git whitespace checks.
+- The regression reproduced false passes for both duplicate cells and duplicate rows before the fix. It now checks rejection in Cycle 2 output and native template inspection.
+- Passed 83 focused tests, Python compilation, and the whitespace check.
+- Reproduced the batch setup failure with confirmed A/B import evidence, then verified that the next batch uses the prior structure and both exercise identities. Passed 84 focused tests, Python compilation, and the whitespace check.

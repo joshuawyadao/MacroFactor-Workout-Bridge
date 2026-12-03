@@ -186,6 +186,7 @@ def _load_program_config(
         ("minimum_rep_policy", ("block", "notes_only"), "block"),
         ("color", (None, *VERIFIED_PROGRAM_COLORS), None),
         ("icon", (None, *VERIFIED_PROGRAM_ICONS), None),
+        ("alternating_week_start", (None, "A", "B"), None),
     ):
         value = payload.get(key, default)
         if value not in choices:

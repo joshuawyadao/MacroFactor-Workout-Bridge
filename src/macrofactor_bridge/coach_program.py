@@ -32,7 +32,7 @@ from .program_models import (
     SupersetMembership,
     WorkoutDay,
 )
-from .program_text import left_table_row_notes, prepare_program_notes
+from .program_text import alternating_style_side, left_table_row_notes, prepare_program_notes
 
 
 @dataclass(frozen=True)
@@ -1417,6 +1417,7 @@ def _prescriptions(
             prescription = replace(prescription, notes=(left_table_row_notes(
                 original_base, rule.canonical if rule else None,
                 mode=config.program.notes_mode, prescription=prescription,
+                remove_rotation_labels=config.program.alternating_week_start is not None,
                 retain_rep_guidance=blank_rep_targets or (
                     config.program.minimum_rep_policy == "notes_only" and bool(rep_range and maximum is None)
                 ),
@@ -1626,6 +1627,8 @@ def parse_coach_program(
             # Week text is context only, never a completed-result column.
             rules = _exercise_rules(coach_name, raw_base["variation"], context + week_texts, config)
             style = raw_base.get("style")
+            alternating_side = (alternating_style_side(style or "")
+                                if config.program.alternating_week_start else None)
             optional, warmup, cardio = _classification(
                 day.label, " ".join((*context, *week_texts)), coach_name
             )
@@ -1784,6 +1787,7 @@ def parse_coach_program(
                         optional=optional,
                         warmup=warmup,
                         cardio=cardio,
+                        alternating_side=alternating_side,
                     )
                 )
                 expanded = _expand_program_exercise(day_exercises[-1], rule, snapshot, day, sheet_name, issues)
@@ -1829,12 +1833,14 @@ def parse_coach_program(
             )
         )
 
+    start = config.program.alternating_week_start
+    sides = (start, "A" if start == "B" else "B") if start else (None, None)
     program = Program(
         name=f"{sheet_name} {block_identifier}",
         cycle_name=("Base program repeated across selected weeks" if config.program.prescription_source == "base"
                     else "Selected coach weeks"),
         cycles=tuple(
-            ProgramCycle(label=label, order=index)
+            ProgramCycle(label=label, order=index, alternating_side=sides[(index - 1) % 2])
             for index, label in enumerate(selected_weeks, start=1)
         ),
         days=tuple(workout_days),

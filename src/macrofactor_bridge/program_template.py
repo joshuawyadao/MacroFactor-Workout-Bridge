@@ -50,6 +50,12 @@ class ProgramTemplateDay:
 
 
 @dataclass(frozen=True)
+class ProgramTemplateCycle:
+    header_row: int
+    days: tuple[ProgramTemplateDay, ...]
+
+
+@dataclass(frozen=True)
 class ProgramTemplateSchema:
     sheet_name: str
     sheet_path: str
@@ -66,6 +72,11 @@ class ProgramTemplateSchema:
     days: tuple[ProgramTemplateDay, ...]
     color_cell: str | None = None
     icon_cell: str | None = None
+    additional_cycles: tuple[ProgramTemplateCycle, ...] = ()
+
+    @property
+    def cycle_tables(self) -> tuple[ProgramTemplateCycle, ...]:
+        return (ProgramTemplateCycle(self.header_row, self.days), *self.additional_cycles)
 
 
 _SET_HEADER = re.compile(r"set\s+(\d+)\s+(type|rep\s+range|rir|rest|duration)", re.IGNORECASE)
@@ -78,6 +89,30 @@ def _workbook_relationship_target(target: str) -> str:
     if normalized.startswith("xl/"):
         return posixpath.normpath(normalized)
     return posixpath.normpath(posixpath.join("xl", normalized))
+
+
+def _validate_unique_worksheet_coordinates(worksheet: ET.Element) -> None:
+    # Check the XML before the snapshot indexes cells by address.
+    rows: set[int] = set()
+    for row in worksheet.iter(qn(MAIN_NS, "row")):
+        if (reference := row.get("r")) is None:
+            continue
+        try:
+            number = int(reference)
+        except ValueError as exc:
+            raise WorkbookError(f"Program template has an invalid worksheet row number: {reference!r}") from exc
+        if number in rows:
+            raise WorkbookError(f"Program template has a duplicate worksheet row: {number}")
+        rows.add(number)
+
+    cells: set[tuple[int, int]] = set()
+    for cell in worksheet.iter(qn(MAIN_NS, "c")):
+        if not (reference := cell.get("r")):
+            continue
+        coordinate = split_cell_reference(reference)
+        if coordinate in cells:
+            raise WorkbookError(f"Program template has a duplicate worksheet cell: {reference}")
+        cells.add(coordinate)
 
 
 def _validate_template_package(
@@ -109,6 +144,7 @@ def _validate_template_package(
     except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
         raise WorkbookError(f"Invalid program template OOXML package: {exc}") from exc
 
+    _validate_unique_worksheet_coordinates(worksheet)
     expected_relationships = {
         f"{REL_NS}/worksheet": sheet_path,
         f"{REL_NS}/styles": "xl/styles.xml",
@@ -225,7 +261,9 @@ def _unique_cell(
     return matches[0]
 
 
-def inspect_program_template(path: str | Path) -> ProgramTemplateSchema:
+def inspect_program_template(
+    path: str | Path, *, allow_explicit_cycles: bool = False,
+) -> ProgramTemplateSchema:
     template = Path(path)
     package = XlsxPackage(template)
     if len(package.sheets) != 1:
@@ -286,7 +324,7 @@ def inspect_program_template(path: str | Path) -> ProgramTemplateSchema:
                     set_fields,
                 )
             )
-    if len(header_candidates) != 1:
+    if not header_candidates or (len(header_candidates) != 1 and not allow_explicit_cycles):
         raise WorkbookError(
             "Only one distinct exported block/cycle table is currently supported"
         )
@@ -352,35 +390,6 @@ def inspect_program_template(path: str | Path) -> ProgramTemplateSchema:
         lambda text: normalize_name(text or "") == "block 1",
         "Block 1 label",
     )
-    cycle_cell = make_cell_reference(header_row, day_column)
-    if normalize_name(_raw(values.get(cycle_cell)) or "") != "cycle 1":
-        raise WorkbookError("The verified single-layout template must start with Cycle 1")
-
-    exercise_rows = sorted(
-        row
-        for row, row_values in by_row.items()
-        if row > header_row and _raw(row_values.get(exercise_column)) is not None
-    )
-    if not exercise_rows:
-        raise WorkbookError("Program template contains no exercise rows")
-    day_groups: list[ProgramTemplateDay] = []
-    covered_rows: list[int] = []
-    for merge in snapshot.merges:
-        start_row, start_column, end_row, end_column = split_range(merge)
-        if start_column != day_column or end_column != day_column or start_row <= header_row:
-            continue
-        label_cell = make_cell_reference(start_row, day_column)
-        if _raw(values.get(label_cell)) is None:
-            raise WorkbookError("Every merged workout group needs a label")
-        rows = tuple(range(start_row, end_row + 1))
-        day_groups.append(ProgramTemplateDay(label_cell=label_cell, rows=rows))
-        covered_rows.extend(rows)
-    day_groups.sort(key=lambda day: day.rows[0])
-    if sorted(covered_rows) != exercise_rows or len(covered_rows) != len(set(covered_rows)):
-        raise WorkbookError(
-            "Exercise rows must be covered exactly once by merged workout groups"
-        )
-
     target_columns = {
         exercise_column,
         skipped_column,
@@ -393,16 +402,33 @@ def inspect_program_template(path: str | Path) -> ProgramTemplateSchema:
             *((group.duration,) if group.duration is not None else ()),
         )),
     }
-    missing_cells = [
-        make_cell_reference(row, column)
-        for row in exercise_rows
-        for column in target_columns
-        if make_cell_reference(row, column) not in snapshot.cells
-    ]
-    if missing_cells:
-        raise WorkbookError(
-            "Program template omits target cells: " + ", ".join(missing_cells[:3])
+    if len(header_candidates) > 1:
+        declared_cycles = str(values[cycles_cell]).split(":", 1)[1].strip()
+        if declared_cycles != str(len(header_candidates)):
+            raise WorkbookError("Explicit cycle tables must match the declared cycle count")
+    max_row = max(by_row)
+    cycles = []
+    for index, candidate in enumerate(header_candidates):
+        cycle_header = candidate[0]
+        next_header = (header_candidates[index + 1][0]
+                       if index + 1 < len(header_candidates) else max_row + 1)
+        cycle_label = values.get(make_cell_reference(cycle_header, day_column))
+        if normalize_name(_raw(cycle_label) or "") != f"cycle {index + 1}":
+            raise WorkbookError("Program cycle tables must be numbered in order from Cycle 1")
+        if candidate[1:] != header_candidates[0][1:]:
+            raise WorkbookError("Every cycle table must have the same header columns")
+        days = _inspect_workout_groups(
+            by_row, snapshot.merges, cycle_header, next_header, day_column, exercise_column,
         )
+        if len(header_candidates) > 1 and sum(len(day.rows) for day in days) != next_header - cycle_header - 1:
+            raise WorkbookError("Explicit cycle tables must contain contiguous workout rows")
+        for day in days:
+            for row in day.rows:
+                for column in target_columns:
+                    reference = make_cell_reference(row, column)
+                    if reference not in snapshot.cells:
+                        raise WorkbookError("Program template omits target cells, including " + reference)
+        cycles.append(ProgramTemplateCycle(cycle_header, days))
 
     return ProgramTemplateSchema(
         sheet_name=sheet.name,
@@ -410,16 +436,47 @@ def inspect_program_template(path: str | Path) -> ProgramTemplateSchema:
         program_cell=program_cell,
         cycles_cell=cycles_cell,
         block_cell=block_cell,
-        cycle_cell=cycle_cell,
+        cycle_cell=make_cell_reference(header_row, day_column),
         header_row=header_row,
         day_column=day_column,
         exercise_column=exercise_column,
         skipped_column=skipped_column,
         notes_column=notes_column,
         sets=sets,
-        days=tuple(day_groups),
+        days=cycles[0].days,
+        additional_cycles=tuple(cycles[1:]),
         **appearance_cells,
     )
+
+
+def _inspect_workout_groups(
+    by_row: dict[int, dict[int, object | None]], merges: tuple[str, ...],
+    header_row: int, next_header: int, day_column: int, exercise_column: int,
+) -> tuple[ProgramTemplateDay, ...]:
+    exercise_rows = sorted(
+        row for row, values in by_row.items()
+        if header_row < row < next_header and _raw(values.get(exercise_column)) is not None
+    )
+    if not exercise_rows:
+        raise WorkbookError("Program template contains no exercise rows")
+    days: list[ProgramTemplateDay] = []
+    covered_rows: list[int] = []
+    for merge in merges:
+        start_row, start_column, end_row, end_column = split_range(merge)
+        if start_column != day_column or end_column != day_column:
+            continue
+        if not header_row < start_row < next_header:
+            continue
+        if end_row >= next_header:
+            raise WorkbookError("A merged workout group crosses a cycle header")
+        if _raw(by_row.get(start_row, {}).get(day_column)) is None:
+            raise WorkbookError("Every merged workout group needs a label")
+        rows = tuple(range(start_row, end_row + 1))
+        days.append(ProgramTemplateDay(make_cell_reference(start_row, day_column), rows))
+        covered_rows.extend(rows)
+    if sorted(covered_rows) != exercise_rows:
+        raise WorkbookError("Exercise rows must be covered exactly once by merged workout groups")
+    return tuple(sorted(days, key=lambda day: day.rows[0]))
 
 
 def bind_template_durations(
@@ -572,15 +629,18 @@ def prepare_program_schema(
     resize_workouts: bool = False,
 ) -> ProgramTemplateSchema:
     counts = [sum(not exercise.excluded for exercise in day.exercises) for day in program.days]
-    if not resize_workouts or counts == [len(day.rows) for day in schema.days]:
+    resizing = resize_workouts and counts != [len(day.rows) for day in schema.days]
+    repeating = program.has_alternating_cycles and len(program.cycles) > 1
+    if not resizing and not repeating:
         return schema
-    if len(counts) > len(schema.days):
+    if resizing and len(counts) > len(schema.days):
         raise WorkbookError("Workout resizing cannot add template days")
-    if any(count < 2 for count in counts) or any(len(day.rows) < 2 for day in schema.days):
+    if resizing and (any(count < 2 for count in counts) or any(len(day.rows) < 2 for day in schema.days)):
         raise WorkbookError("Workout resizing currently requires at least two exercises per day")
+    operation = "Workout resizing" if resizing else "Explicit cycle generation"
     expected_rows = list(range(schema.header_row + 1, schema.days[-1].rows[-1] + 1))
     if [row for day in schema.days for row in day.rows] != expected_rows:
-        raise WorkbookError("Workout resizing requires contiguous template exercise rows")
+        raise WorkbookError(f"{operation} requires contiguous template exercise rows")
     with zipfile.ZipFile(template) as archive:
         root = ET.fromstring(archive.read(schema.sheet_path))
         workbook = ET.fromstring(archive.read("xl/workbook.xml"))
@@ -593,11 +653,11 @@ def prepare_program_schema(
         and not (child.tag == qn(MAIN_NS, "extLst") and len(child) == 0)
         for child in root
     ):
-        raise WorkbookError("Workout resizing cannot preserve this template's worksheet features")
+        raise WorkbookError(f"{operation} cannot preserve this template's worksheet features")
     if any(True for _ in workbook.iter(qn(MAIN_NS, "definedName"))):
-        raise WorkbookError("Workout resizing does not support defined names or print areas")
+        raise WorkbookError(f"{operation} does not support defined names or print areas")
     if any(int(row.get("r", "0")) > expected_rows[-1] for row in root.iter(qn(MAIN_NS, "row"))):
-        raise WorkbookError("Workout resizing cannot move trailing template rows")
+        raise WorkbookError(f"{operation} cannot move trailing template rows")
     snapshot = XlsxPackage(template).sheet_snapshot(schema.sheet_name)
     valid_columns = {
         schema.day_column, schema.exercise_column, schema.skipped_column, schema.notes_column,
@@ -609,14 +669,16 @@ def prepare_program_schema(
     for reference, cell in snapshot.cells.items():
         row, column = split_cell_reference(reference)
         if row > schema.header_row and column not in valid_columns and cell.value is not None:
-            raise WorkbookError("Workout resizing cannot duplicate unknown exercise-row fields")
+            raise WorkbookError(f"{operation} cannot duplicate unknown exercise-row fields")
     expected_merges = {
         f"{day.label_cell}:{make_cell_reference(day.rows[-1], schema.day_column)}"
         for day in schema.days
     }
     for merge in snapshot.merges:
         if split_range(merge)[2] > schema.header_row and merge not in expected_merges:
-            raise WorkbookError("Workout resizing cannot preserve non-workout body merges")
+            raise WorkbookError(f"{operation} cannot preserve non-workout body merges")
+    if not resizing:
+        return schema
     next_row = schema.header_row + 1
     days = []
     for count in counts:
@@ -661,6 +723,13 @@ def template_generation_issues(
 
     if not 1 <= len(program.cycles) <= 52:
         block("unsupported_cycle_count", "MacroFactor programs require 1 to 52 cycles")
+    alternating = program.has_alternating_cycles
+    if alternating:
+        sides = tuple(cycle.alternating_side for cycle in program.cycles)
+        if any(side not in {"A", "B"} for side in sides) or any(
+            left == right for left, right in zip(sides, sides[1:])
+        ):
+            block("invalid_alternating_cycles", "Explicit cycles must alternate between A and B")
     for key, choices in (("color", VERIFIED_PROGRAM_COLORS), ("icon", VERIFIED_PROGRAM_ICONS)):
         value = getattr(program, key)
         if value is not None:
@@ -677,8 +746,24 @@ def template_generation_issues(
         )
         return tuple(issues)
 
+    has_alternating_day = False
     for day, template_day in zip(program.days, schema.days, strict=True):
         exercises = [exercise for exercise in day.exercises if not exercise.excluded]
+        if alternating:
+            sides = {exercise.alternating_side for exercise in exercises} - {None}
+            if sides == {"A", "B"}:
+                has_alternating_day = True
+            elif sides:
+                block("incomplete_alternating_workout",
+                      "An alternating workout needs included exercise rows for both A and B",
+                      day=day.label)
+            superset_sides: dict[str, set[str | None]] = {}
+            for exercise in exercises:
+                if exercise.superset is not None:
+                    superset_sides.setdefault(exercise.superset.group, set()).add(exercise.alternating_side)
+            if any(len(members) > 1 for members in superset_sides.values()):
+                block("mixed_alternating_superset", "All members of an alternating superset must share the same side",
+                      day=day.label)
         if len(exercises) != len(template_day.rows):
             block(
                 "template_exercise_shape_mismatch",
@@ -701,11 +786,10 @@ def template_generation_issues(
                     exercise=exercise.coach_name,
                 )
                 continue
-            signatures = Counter(
+            if not alternating and len({
                 _prescription_signature(prescription)
                 for prescription in exercise.prescriptions
-            )
-            if len(signatures) != 1:
+            }) != 1:
                 block(
                     "periodized_template_required",
                     "Selected cycles differ, but the verified export proves only one repeated cycle layout",
@@ -853,6 +937,8 @@ def template_generation_issues(
                     day=day.label,
                     exercise=exercise.coach_name,
                 )
+    if alternating and not has_alternating_day:
+        block("no_alternating_workout", "No included workout has both A Week and B Week rows")
     return tuple(issues)
 
 
@@ -870,20 +956,33 @@ def _program_changes(
             if cell is None:
                 raise WorkbookError(f"Cannot override missing {key} metadata")
             changes[cell] = f"{key.capitalize()}: {value}"
-    for day, template_day in zip(program.days, schema.days, strict=True):
+    for index, table in enumerate(schema.cycle_tables):
+        _write_cycle_values(changes, program, schema, table, index)
+    return changes
+
+
+def _write_cycle_values(
+    changes: dict[str, str | int | None], program: Program, schema: ProgramTemplateSchema,
+    table: ProgramTemplateCycle, index: int,
+) -> None:
+    if index:
+        changes[make_cell_reference(table.header_row, schema.day_column)] = f"Cycle {index + 1}"
+    active_side = program.cycles[index].alternating_side
+    for day, template_day in zip(program.days, table.days, strict=True):
         for row in template_day.rows:
             changes[make_cell_reference(row, schema.day_column)] = None
         changes[template_day.label_cell] = day.export_name or day.label
         exercises = [exercise for exercise in day.exercises if not exercise.excluded]
         for exercise, row in zip(exercises, template_day.rows, strict=True):
-            prescription = exercise.prescriptions[0]
+            prescription = exercise.prescriptions[index]
             exercise_name = exercise.macrofactor_name
             if exercise_name is None:
                 raise WorkbookError("Cannot generate an unmapped exercise")
             if exercise.superset is not None:
                 exercise_name = f"{exercise_name} ∈ {exercise.superset.group}"
             changes[make_cell_reference(row, schema.exercise_column)] = exercise_name
-            changes[make_cell_reference(row, schema.skipped_column)] = "No"
+            skipped = active_side is not None and exercise.alternating_side not in {None, active_side}
+            changes[make_cell_reference(row, schema.skipped_column)] = "Yes" if skipped else "No"
             changes[make_cell_reference(row, schema.notes_column)] = (
                 "\n".join(prescription.notes) if prescription.notes else None
             )
@@ -920,7 +1019,24 @@ def _program_changes(
                                     if prescription.set_duration_targets else
                                     prescription.duration_seconds.value if prescription.duration_seconds else None)
                     changes[make_cell_reference(row, group.duration)] = duration
-    return changes
+
+
+def _expand_cycle_layout(schema: ProgramTemplateSchema, count: int) -> ProgramTemplateSchema:
+    height = schema.days[-1].rows[-1] - schema.header_row + 1
+    cycles = []
+    for index in range(1, count):
+        offset = height * index
+        days = tuple(
+            ProgramTemplateDay(
+                make_cell_reference(day.rows[0] + offset, schema.day_column),
+                tuple(row + offset for row in day.rows),
+            )
+            for day in schema.days
+        )
+        cycles.append(ProgramTemplateCycle(schema.header_row + offset, days))
+    if cycles and cycles[-1].days[-1].rows[-1] > 1_048_576:
+        raise WorkbookError("Explicit cycle generation exceeds Excel's row limit")
+    return replace(schema, additional_cycles=tuple(cycles))
 
 
 def _dom_child(parent: minidom.Element, tag: str) -> minidom.Element | None:
@@ -977,7 +1093,7 @@ def _rewrite_package_parts(
     template: Path,
     schema: ProgramTemplateSchema,
     changes: dict[str, str | int | None],
-    source_schema: ProgramTemplateSchema | None = None,
+    source_schema: ProgramTemplateSchema,
 ) -> tuple[bytes, bytes]:
     package = XlsxPackage(template)
     snapshot = package.sheet_snapshot(schema.sheet_name)
@@ -989,8 +1105,10 @@ def _rewrite_package_parts(
     shared_uses = 0
     with minidom.parseString(sheet_xml) as document:
         source_references = {reference: reference for reference in snapshot.cells}
-        if source_schema is not None and source_schema != schema:
+        if source_schema.days != schema.days:
             source_references = _resize_workout_rows(document, source_schema, schema)
+        if schema.additional_cycles:
+            _append_cycle_rows(document, schema, source_references)
         cells = {
             cell.getAttribute("r"): cell
             for cell in document.getElementsByTagNameNS(MAIN_NS, "c")
@@ -1037,6 +1155,43 @@ def _rewrite_package_parts(
     return updated_sheet, updated_strings
 
 
+def _append_cycle_rows(
+    document: minidom.Document,
+    schema: ProgramTemplateSchema,
+    source_references: dict[str, str],
+) -> None:
+    sheet_data = document.getElementsByTagNameNS(MAIN_NS, "sheetData")[0]
+    base_rows = tuple(
+        row for row in sheet_data.getElementsByTagNameNS(MAIN_NS, "row")
+        if int(row.getAttribute("r")) >= schema.header_row
+    )
+    merges = document.getElementsByTagNameNS(MAIN_NS, "mergeCells")[0]
+    for cycle in schema.additional_cycles:
+        offset = cycle.header_row - schema.header_row
+        for source in base_rows:
+            number = int(source.getAttribute("r")) + offset
+            row = _copy_row_at(source, number, source_references, previous_references=source_references)
+            sheet_data.appendChild(row)
+        for day in cycle.days:
+            merge = _append(merges, "mergeCell")
+            merge.setAttribute("ref", f"{day.label_cell}:{make_cell_reference(day.rows[-1], schema.day_column)}")
+    _update_sheet_extent(document, merges, schema.additional_cycles[-1].days[-1].rows[-1])
+
+
+def _copy_row_at(
+    source: minidom.Element, number: int, source_references: dict[str, str],
+    *, previous_references: dict[str, str] | None = None,
+) -> minidom.Element:
+    row = source.cloneNode(deep=True)
+    row.setAttribute("r", str(number))
+    for cell in row.getElementsByTagNameNS(MAIN_NS, "c"):
+        old_ref = cell.getAttribute("r")
+        new_ref = make_cell_reference(number, split_cell_reference(old_ref)[1])
+        source_references[new_ref] = previous_references[old_ref] if previous_references is not None else old_ref
+        cell.setAttribute("r", new_ref)
+    return row
+
+
 def _resize_workout_rows(
     document: minidom.Document,
     original: ProgramTemplateSchema,
@@ -1068,13 +1223,7 @@ def _resize_workout_rows(
                 source_number = source_day.rows[-1]
             else:
                 source_number = source_day.rows[min(index, len(source_day.rows) - 2)]
-            row = rows[source_number].cloneNode(deep=True)
-            row.setAttribute("r", str(number))
-            for cell in row.getElementsByTagNameNS(MAIN_NS, "c"):
-                old_ref = cell.getAttribute("r")
-                new_ref = make_cell_reference(number, split_cell_reference(old_ref)[1])
-                source_references[new_ref] = old_ref
-                cell.setAttribute("r", new_ref)
+            row = _copy_row_at(rows[source_number], number, source_references)
             sheet_data.appendChild(row)
     merges = document.getElementsByTagNameNS(MAIN_NS, "mergeCells")[0]
     for merge in tuple(merges.getElementsByTagNameNS(MAIN_NS, "mergeCell")):
@@ -1083,14 +1232,20 @@ def _resize_workout_rows(
     for day in target.days:
         merge = _append(merges, "mergeCell")
         merge.setAttribute("ref", f"{day.label_cell}:{make_cell_reference(day.rows[-1], target.day_column)}")
+    _update_sheet_extent(document, merges, target.days[-1].rows[-1])
+    return source_references
+
+
+def _update_sheet_extent(
+    document: minidom.Document, merges: minidom.Element, last_row: int,
+) -> None:
     merges.setAttribute("count", str(len(merges.getElementsByTagNameNS(MAIN_NS, "mergeCell"))))
     for dimension in document.getElementsByTagNameNS(MAIN_NS, "dimension"):
         start_row, start_column, _, end_column = split_range(dimension.getAttribute("ref"))
         dimension.setAttribute("ref", (
             f"{make_cell_reference(start_row, start_column)}:"
-            f"{make_cell_reference(target.days[-1].rows[-1], end_column)}"
+            f"{make_cell_reference(last_row, end_column)}"
         ))
-    return source_references
 
 
 def _validate_generated_copy(
@@ -1099,7 +1254,7 @@ def _validate_generated_copy(
     schema: ProgramTemplateSchema,
     changes: dict[str, str | int | None],
 ) -> dict[str, Any]:
-    generated_schema = inspect_program_template(output)
+    generated_schema = inspect_program_template(output, allow_explicit_cycles=bool(schema.additional_cycles))
     if generated_schema != schema:
         raise WorkbookError("Generated workbook no longer matches the verified template structure")
     snapshot = XlsxPackage(output).sheet_snapshot(generated_schema.sheet_name)
@@ -1125,6 +1280,7 @@ def _validate_generated_copy(
             "template_schema_verified": True,
             "sheet": schema.sheet_name,
             "day_row_counts": [len(day.rows) for day in schema.days],
+            "cycle_tables": len(schema.cycle_tables),
             "set_capacity": len(schema.sets),
             "validated_cells": len(changes),
         }
@@ -1153,6 +1309,8 @@ def write_program_from_template(
     issues = template_generation_issues(program, schema, sheet_name=program.name)
     if issues:
         raise WorkbookError("Program is not safe to generate: " + issues[0].message)
+    if program.has_alternating_cycles and len(program.cycles) > 1:
+        schema = _expand_cycle_layout(schema, len(program.cycles))
     changes = _program_changes(program, schema)
     updated_sheet, updated_strings = _rewrite_package_parts(template, schema, changes, source_schema)
     output.parent.mkdir(parents=True, exist_ok=True)

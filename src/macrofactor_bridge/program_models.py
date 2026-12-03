@@ -52,6 +52,7 @@ class ProgramConfig:
     minimum_rep_policy: str = "block"
     color: str | None = None
     icon: str | None = None
+    alternating_week_start: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,7 @@ class ProgramBlockOption:
 class ProgramCycle:
     label: str
     order: int
+    alternating_side: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +162,7 @@ class OrderedExercise:
     warmup: bool = False
     cardio: bool = False
     expansion: ExpansionProvenance | None = None
+    alternating_side: str | None = None
 
 
 @dataclass(frozen=True)
@@ -182,6 +185,10 @@ class Program:
     prescription_source: str = "selected_week"
     color: str | None = None
     icon: str | None = None
+
+    @property
+    def has_alternating_cycles(self) -> bool:
+        return any(cycle.alternating_side is not None for cycle in self.cycles)
 
 
 @dataclass(frozen=True)
