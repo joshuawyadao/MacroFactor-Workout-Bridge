@@ -1,10 +1,10 @@
 # Plan
 
-Close the workbook integrity gap found during PR #35 review by rejecting duplicate worksheet coordinates before a program template or generated workbook can pass inspection.
+Address the PR #35 workbook review findings by rejecting duplicate worksheet coordinates and accepting confirmed A/B workbooks as batch import evidence.
 
 ## Scope
 
-- In: Native program package validation and a synthetic regression at the A/B export boundary.
+- In: Native program package validation, confirmed batch import evidence, and synthetic regressions at both workbook boundaries.
 - Out: MacroFactor import behavior, coach workbook parsing, and unrelated workbook formats.
 
 ## Action items
@@ -13,6 +13,8 @@ Close the workbook integrity gap found during PR #35 review by rejecting duplica
 - [x] Add a regression for duplicate addresses in later-cycle output and in the input template.
 - [x] Reject duplicate row and cell coordinates in the native program validator.
 - [x] Run the rotation and workbook audit tests, compilation, and whitespace checks before pushing.
+- [ ] Reproduce the Codex finding by reusing a generated A/B workbook as confirmed batch import evidence.
+- [ ] Load exact exercise identities from every explicit cycle of confirmed evidence and verify that the batch reuses the sample.
 
 ## Open questions
 
