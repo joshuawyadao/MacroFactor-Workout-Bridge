@@ -91,6 +91,30 @@ def _workbook_relationship_target(target: str) -> str:
     return posixpath.normpath(posixpath.join("xl", normalized))
 
 
+def _validate_unique_worksheet_coordinates(worksheet: ET.Element) -> None:
+    # Check the XML before the snapshot indexes cells by address.
+    rows: set[int] = set()
+    for row in worksheet.iter(qn(MAIN_NS, "row")):
+        if (reference := row.get("r")) is None:
+            continue
+        try:
+            number = int(reference)
+        except ValueError as exc:
+            raise WorkbookError(f"Program template has an invalid worksheet row number: {reference!r}") from exc
+        if number in rows:
+            raise WorkbookError(f"Program template has a duplicate worksheet row: {number}")
+        rows.add(number)
+
+    cells: set[tuple[int, int]] = set()
+    for cell in worksheet.iter(qn(MAIN_NS, "c")):
+        if not (reference := cell.get("r")):
+            continue
+        coordinate = split_cell_reference(reference)
+        if coordinate in cells:
+            raise WorkbookError(f"Program template has a duplicate worksheet cell: {reference}")
+        cells.add(coordinate)
+
+
 def _validate_template_package(
     template: Path,
     sheet_path: str,
@@ -120,6 +144,7 @@ def _validate_template_package(
     except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
         raise WorkbookError(f"Invalid program template OOXML package: {exc}") from exc
 
+    _validate_unique_worksheet_coordinates(worksheet)
     expected_relationships = {
         f"{REL_NS}/worksheet": sheet_path,
         f"{REL_NS}/styles": "xl/styles.xml",

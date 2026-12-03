@@ -4,15 +4,18 @@ import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from copy import deepcopy
 from io import StringIO
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 from macrofactor_bridge.cli import main
 from macrofactor_bridge.config import ConfigError, load_config
-from macrofactor_bridge.ooxml import XlsxPackage, file_sha256, make_cell_reference
+from macrofactor_bridge.ooxml import MAIN_NS, WorkbookError, XlsxPackage, file_sha256, make_cell_reference
 from macrofactor_bridge.program_output_audit import audit_program_output, inspect_import_contract
 from macrofactor_bridge.program_service import build_program_preview, generate_program
 from macrofactor_bridge.program_template import inspect_program_template
+from tests.test_program_generation import rewrite_zip_member
 from tests.test_program_output_audit import change_cell
 from tests.xlsx_factory import add_day_header, add_program_name_evidence, write_macrofactor_program_template, write_program_workbook
 
@@ -154,3 +157,36 @@ class ProgramRotationTests(unittest.TestCase):
         audit = audit_program_output(report.program, output, self.template)
         self.assertFalse(audit.passed)
         self.assertTrue(any(f"{reference}: skipped flag" in error for error in audit.errors), audit.errors)
+
+    def test_duplicate_worksheet_coordinates_fail_template_and_later_cycle_validation(self):
+        self.write_source()
+        self.write_config("B")
+        namespace = f"{{{MAIN_NS}}}"
+
+        def duplicate_coordinate(data, row_number, kind):
+            root = ET.fromstring(data)
+            sheet_data = root.find(namespace + "sheetData")
+            row = next(row for row in sheet_data if row.get("r") == str(row_number))
+            if kind == "row":
+                sheet_data.append(deepcopy(row))
+            else:
+                cell = next(cell for cell in row if cell.get("r") == f"B{row_number}")
+                row.append(deepcopy(cell))
+            return ET.tostring(root)
+
+        for kind in ("cell", "row"):
+            with self.subTest(kind=kind):
+                output = self.root / f"duplicate-{kind}-output.xlsx"
+                report = self.generate(output)
+                schema = inspect_program_template(output, allow_explicit_cycles=True)
+                row = schema.cycle_tables[1].days[0].rows[0]
+                rewrite_zip_member(output, schema.sheet_path, lambda data: duplicate_coordinate(data, row, kind))
+                result = audit_program_output(report.program, output, self.template)
+                self.assertFalse(result.passed, f"Duplicate {kind} in Cycle 2 passed the audit")
+                self.assertIn(f"duplicate worksheet {kind}", result.errors[0])
+
+                invalid_template = self.root / f"duplicate-{kind}-template.xlsx"
+                invalid_template.write_bytes(self.template.read_bytes())
+                rewrite_zip_member(invalid_template, schema.sheet_path, lambda data: duplicate_coordinate(data, 4, kind))
+                with self.assertRaisesRegex(WorkbookError, f"duplicate worksheet {kind}"):
+                    inspect_program_template(invalid_template)

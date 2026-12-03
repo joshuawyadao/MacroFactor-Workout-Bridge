@@ -109,6 +109,8 @@ Add `--alternating-week-start B` to both `program-preview` and `program-generate
 
 Use a single-cycle-layout direct Export Program template. Generation writes a complete table for each selected cycle and sets MacroFactor's `Skipped` field on exercises for the opposite side. Both sides need verified exercise names and count toward day row capacity. The independent audit checks each cycle's flags, prescriptions, and notes. Concise first-table notes drop the rotation label and position markers such as `Compound` or `Move 2` and keep any remaining coach cues.
 
+Native template inspection and output read-back reject duplicate worksheet row numbers or cell addresses.
+
 ## Reviewed corrections and concise notes
 
 With `preserve_coach_notes: true`, the default `program.notes_source: "left_table_row"` exports only literal cells from that exercise's own base-table row. Weekly plans, completed results, neighboring warmups, footer text and per-rule `program_notes` cannot supply these notes. Configured notes produce a visible `configured_notes_not_applied` warning. In selected-week mode, selected planned-week text can qualify an exact mapping, but cannot enter row-only notes; completed results and unselected weeks cannot supply mapping context. Both independent source audits compare the complete note sequence to the selected row, so appended foreign cues fail validation.
