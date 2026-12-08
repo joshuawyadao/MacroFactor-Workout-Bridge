@@ -1,27 +1,18 @@
 # Plan
 
-Address the PR #35 workbook review findings by rejecting duplicate worksheet coordinates and accepting confirmed A/B workbooks as batch import evidence.
+Restore MacroFactor's post-merge dependency audit by updating the audit-only filelock wheel pin to the first release that fixes the reported advisories.
 
 ## Scope
-
-- In: Native program package validation, confirmed batch import evidence, and synthetic regressions at both workbook boundaries.
-- Out: MacroFactor import behavior, coach workbook parsing, and unrelated workbook formats.
+- In: `requirements/audit.lock`, its version note in `docs/Development.md`, and validation of the locked audit tooling.
+- Out: Application/runtime dependency locks, CI rules, application behavior, and production data.
 
 ## Action items
-
-- [x] Reproduce the false pass by duplicating an exercise cell in the generated second cycle.
-- [x] Add a regression for duplicate addresses in later-cycle output and in the input template.
-- [x] Reject duplicate row and cell coordinates in the native program validator.
-- [x] Run the rotation and workbook audit tests, compilation, and whitespace checks before pushing.
-- [x] Reproduce the Codex finding by reusing a generated A/B workbook as confirmed batch import evidence.
-- [x] Load exact exercise identities from every explicit cycle of confirmed evidence and verify that the batch reuses the sample.
+- [ ] Confirm the filelock 4.3.0 Python requirement, dependency metadata, wheel tag, and SHA-256 against PyPI.
+- [ ] Replace only the audit lock's filelock version and reviewed universal wheel hash.
+- [ ] Update the version and advisory context in `docs/Development.md`.
+- [ ] Install the frozen audit closure on Python 3.11 and run `pip check`.
+- [ ] Run the bare audit across all three lock files and the existing portable test suite; use CI for Linux and macOS packaging evidence.
+- [ ] Open a separate PR, request Codex review, perform Brooks review, and resolve required CI findings before reporting readiness.
 
 ## Open questions
-
 - None.
-
-## Validation
-
-- The regression reproduced false passes for both duplicate cells and duplicate rows before the fix. It now checks rejection in Cycle 2 output and native template inspection.
-- Passed 83 focused tests, Python compilation, and the whitespace check.
-- Reproduced the batch setup failure with confirmed A/B import evidence, then verified that the next batch uses the prior structure and both exercise identities. Passed 84 focused tests, Python compilation, and the whitespace check.
