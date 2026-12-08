@@ -11,6 +11,15 @@ from collections.abc import Iterable
 from .program_models import CyclePrescription, PrescriptionField
 
 
+_ALTERNATING_STYLE = re.compile(r"^([AB])\s+weeks?\b", re.IGNORECASE)
+_ALTERNATING_POSITION = re.compile(r"(?:compound|move\s*\d+|m\d+)", re.IGNORECASE)
+
+
+def alternating_style_side(style: str) -> str | None:
+    match = _ALTERNATING_STYLE.match(style)
+    return match[1].upper() if match else None
+
+
 _SPELLING_CORRECTIONS = {
     "coutn": "count",
     "convenitonal": "conventional",
@@ -308,6 +317,7 @@ def _rest_note(raw: str, field: PrescriptionField) -> str | None:
 def left_table_row_notes(
     raw: dict[str, str], canonical: str | None, *, mode: str,
     prescription: CyclePrescription, retain_rep_guidance: bool = False,
+    remove_rotation_labels: bool = False,
 ) -> tuple[str, ...]:
     """Keep literal own-row guidance that the resolved program fields do not convey."""
     if mode == "full":
@@ -321,6 +331,10 @@ def left_table_row_notes(
     own_names = {canonical_name}
     for key in ("style", "variation"):
         value = raw.get(key, "")
+        if key == "style" and remove_rotation_labels and (match := _ALTERNATING_STYLE.match(value)):
+            value = value[match.end():].lstrip(" :-")
+            if _ALTERNATING_POSITION.fullmatch(value):
+                continue
         name = value.casefold()
         if not value or name in own_names:
             continue

@@ -17,7 +17,7 @@ from .config import normalize_name
 from .models import BridgeConfig, ExerciseRule
 from .ooxml import MAIN_NS, WorkbookError, XlsxPackage, make_cell_reference, split_cell_reference, split_range
 from .program_models import ProgramBlockOption, ProgramIssue, ProgramPreviewReport
-from .program_text import left_table_row_notes, prepare_program_notes
+from .program_text import alternating_style_side, left_table_row_notes, prepare_program_notes
 
 
 @dataclass(frozen=True)
@@ -318,6 +318,15 @@ def audit_program_source_rows(
 
     preview_days = iter(report.program.days)
     preview_day = next(preview_days, None)
+    rotation_start = config.program.alternating_week_start
+    for position, cycle in enumerate(report.program.cycles):
+        if rotation_start is None or position % 2 == 0:
+            expected = rotation_start
+        else:
+            expected = "A" if rotation_start == "B" else "B"
+        if cycle.alternating_side != expected:
+            fail("alternating_cycles", "Cycle sides differ from the configured A/B rotation")
+            break
     skipped = [item.get("day") for item in report.skipped_items
                if item.get("reason") == "No coach-authored exercise rows"]
     observed_skipped = []
@@ -347,6 +356,12 @@ def audit_program_source_rows(
             if actual_rows != source_rows:
                 fail("row_coverage", "Preview source rows differ from the complete base table, including rows after blank gaps",
                      day=header.label, raw=f"source={source_rows}; preview={actual_rows}")
+            if rotation_start is not None:
+                for exercise in preview_day.exercises:
+                    style = _text(rows.get(exercise.source_row, {}).get(header.columns["style"]))
+                    if exercise.alternating_side != alternating_style_side(style or ""):
+                        fail("alternating_side", "Exercise side differs from its literal Style cell",
+                             day=header.label, cell=exercise.source_cell)
             if config.program.notes_source == "left_table_row":
                 for exercise in preview_day.exercises:
                     row = exercise.source_row
@@ -372,6 +387,7 @@ def audit_program_source_rows(
                         expected = prepare_program_notes(left_table_row_notes(
                             raw, rule.canonical if rule else None, mode=config.program.notes_mode,
                             prescription=rx, retain_rep_guidance=retain_rep_guidance,
+                            remove_rotation_labels=rotation_start is not None,
                         ), config.program.note_text_policy) if config.program.preserve_coach_notes else ()
                         if rx.notes != expected:
                             fail("notes", "Notes differ from this exercise's own literal left-table row",
@@ -919,6 +935,7 @@ def _audit_prescriptions(snapshot, header, row, raw, rule, child, exercise,
             expected_notes = prepare_program_notes(left_table_row_notes(
                 raw, rule.canonical, mode=config.program.notes_mode,
                 prescription=rx, retain_rep_guidance=blank_reps or minimum_notes,
+                remove_rotation_labels=config.program.alternating_week_start is not None,
             ), config.program.note_text_policy) if config.program.preserve_coach_notes else ()
             if rx.notes != expected_notes:
                 fail("notes", "Notes differ from this exercise's own literal left-table row")

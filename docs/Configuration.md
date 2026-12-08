@@ -111,6 +111,7 @@ Part 2 reuses exact exercise identities but adds policy choices. Keep a separate
 | `week_pair_layout` | `null` when omitted | Must explicitly choose `plan_then_result` or `result_then_plan`; the example chooses the former and needs verification. |
 | `prescription_source` | `selected_week` | `base` repeats the base prescription; selected weeks determine duration. |
 | `base_cycle_count` | `null` | 1–52 explicit cycles only for base blocks without literal week headers; not a workaround for partial headers. |
+| `alternating_week_start` | `null` | `A` or `B` starts the first included cycle and alternates on later cycles. Uses first-table `A Week` and `B Week` Style prefixes. |
 | `sheet_order` | `left_to_right` | `right_to_left` changes discovery order, without inferring chronology. |
 | `week_header_coverage_policy` | `intersection` | `aligned_union_base_only` requires base mode, explicit pair direction and a complete literal anchor. |
 | `rest_range_policy`, `set_count_range_policy` | `block` | `upper` selects the supported range's upper bound with provenance. |
