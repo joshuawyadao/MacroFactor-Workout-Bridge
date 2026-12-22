@@ -296,7 +296,10 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual([(week.label, week.result_column) for week in training.weeks], [("Week 1", 10), ("Week 2", 12)])
 
     def test_preview_formats_proposals_and_reports_conservative_exceptions(self) -> None:
+        inputs = (COACH, LOG, CONFIG)
+        original = [file_sha256(path) for path in inputs]
         report = self.preview()
+        self.assertEqual([file_sha256(path) for path in inputs], original)
         proposals = {proposal.cell: proposal.value for proposal in report.proposed_writes}
         self.assertEqual(proposals["J5"], "200 x 8, 7; 180 x 10")
         self.assertEqual(proposals["J6"], "0 x 10, 9")
@@ -307,6 +310,10 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(len(report.zero_rep_rows), 1)
         self.assertEqual(len(report.unmatched_exercises), 1)
         self.assertEqual(len(report.ambiguous_matches), 1)
+        ambiguous = report.ambiguous_matches[0]
+        self.assertEqual(ambiguous["exercise"], "Ambiguous Movement")
+        self.assertCountEqual(ambiguous["cells"], ["D11", "D12"])
+        self.assertTrue({"J11", "J12"}.isdisjoint(proposals))
         self.assertEqual(len(report.occupied_cells), 1)
         self.assertEqual(len(report.skipped_rows), 1)
         self.assertNotIn("skipped workout", json.dumps(report.to_dict()).lower())
@@ -329,6 +336,9 @@ class IntegrationTests(unittest.TestCase):
             after = XlsxPackage(output).sheet_snapshot("Training Block")
             self.assertEqual(after.cells["J5"].value, "200 x 8, 7; 180 x 10")
             self.assertEqual(after.cells["J5"].style, before.cells["J5"].style)
+            for cell in ("J11", "J12"):
+                with self.subTest(ambiguous_result=cell):
+                    self.assertEqual(after.cells[cell], before.cells[cell])
             self.assertEqual(after.cells["J13"].value, "existing result")
             self.assertEqual(after.cells["J14"].formula, before.cells["J14"].formula)
             self.assertEqual(after.cells["N5"].formula, before.cells["N5"].formula)

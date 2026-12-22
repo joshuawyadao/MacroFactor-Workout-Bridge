@@ -80,6 +80,23 @@ PYTHONPATH=src "$TEST_VENV/bin/python" -m macrofactor_bridge.desktop --help
 
 Replace the test module with one relevant to your change. A direct `PYTHONPATH=src python3 -m unittest discover -s tests -v` run can skip GUI modules when PySide6 is absent; it does not prove desktop coverage. GUI fixtures should call `self.addCleanup(dispose_widget, widget)` immediately after creating a top-level widget, within the existing optional-Qt import guard. Register temporary-directory cleanup first so widget workers finish before fixture files disappear. See [the historical GUI validation note](Regression-Validation.md) for the original cleanup defect and its dated results; use the commands above for the current gate.
 
+### Workbook safety
+
+Run this focused check from the repository root with Python 3.11+ and the standard library. It uses the example configuration, synthetic fixtures and temporary outputs. No Qt installation or personal workspace is needed.
+
+```sh
+PYTHONPATH=src "${PYTHON_BIN:-python3}" -B -m unittest \
+  tests.test_comparison tests.test_integration tests.test_transfer_safety
+```
+
+| Evidence | What a passing run establishes |
+| --- | --- |
+| [Comparison](../tests/test_comparison.py) | Missing weeks remain distinct from logged zeros. Comparing blocks preserves the source and annotation files. |
+| [Transfer](../tests/test_integration.py) | Preview leaves the inputs intact. Both candidate result cells of an ambiguous match stay untouched. The new copy preserves formulas, styles, merges and unrelated ZIP members in the tested case. |
+| [Publication](../tests/test_transfer_safety.py) | A changed export, workbook or transfer mapping blocks publication. A competing destination survives a collision. |
+
+Run the [full suite](#verification) as well. Add [resource regressions](#resource-regressions) for streaming or caching changes, [program checks](Program-Generation.md) for generated candidates and the [packaged smoke check](#macos-build-and-smoke-check) for builds. Report skipped checks separately. A comparison-only run cannot establish transfer safety.
+
 ### Resource regressions
 
 The complete suite includes synthetic checks for preview sheet-read counts, operation-scoped archive verification, and bounded unchanged-ZIP-part allocation. Run their focused subset with the provisioned test interpreter:
@@ -142,6 +159,12 @@ QT_QPA_PLATFORM=offscreen \
 ```
 
 The build script checks the selected Python runtime, recreates its isolated `.app-build-venv` on every accepted run, installs `app-build.lock`, builds an icon and PyInstaller bundle, ad-hoc signs the `.app`, and verifies that signature. This is a local build, not Developer ID signing or notarization. The smoke command checks the embedded Qt runtime without loading personal history; it does not verify real-data behavior. A source or repository build does not replace an already installed app; launch the new bundle explicitly for manual macOS inspection. Never use a real workout export for automated smoke tests.
+
+## Recovery
+
+1. **Stale or ambiguous preview.** Stop before applying. Recheck the selected export, mapping, sheet and week. Resolve uncertain rows and create a fresh preview. Retain the original inputs.
+2. **Failed or interrupted write.** Do not use an incomplete candidate or overwrite a competing file. Preserve any questionable copy separately. After verifying the inputs, preview again and choose an unused output path. See [output safety](Local-File-Workflow.md#preview-output-and-report-safety) and [archive recovery](Local-File-Workflow.md#archive-naming-and-recovery).
+3. **Regression after merge.** Stop distributing affected outputs. Reproduce with a synthetic fixture and prepare a reviewed fix or revert against current main. Recheck all affected gates. A code revert cannot undo files already shared or programs already imported. Get approval before a rollback or replacing an installed copy. Follow the [local update guide](Local-File-Workflow.md#updating-the-local-app-after-a-merge) and retain private workspace backups.
 
 ## Pull requests and documentation
 

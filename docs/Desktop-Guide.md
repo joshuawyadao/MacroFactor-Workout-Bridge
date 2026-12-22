@@ -22,7 +22,11 @@ dist/MacroFactor Workout Bridge.app
 
 Open Finder, navigate to `dist`, and double-click **MacroFactor Workout Bridge**. The app is self-contained; using the built app does not require Python or Terminal.
 
-Version 0.9.1 opens on **Dashboard**, the first top-level tab, automatically loaded from your managed folders. **Update coach workbook** is the second tab; it copies logged sets into the selected coach week in a new workbook and is not required for dashboard analysis or weekly feedback. Neither workflow modifies the original export or coach workbook. **Weekly feedback** stays visible; **Data** holds file/loading tools, and **More** holds secondary analysis views. Squat is cyan, bench lavender, and deadlift amber on black/charcoal surfaces. Keyboard focus and hover states keep the quieter controls discoverable. The theme is dark-only, independent of the system appearance. Yellow `Skip` review markers retain dark text for readability.
+## Desktop design
+
+Version 0.9.1 opens on **Dashboard** and loads your managed folders. **Update coach workbook** stays separate so you can explore history or save weekly feedback without preparing a transfer. Neither workflow modifies your original files. Keep **Weekly feedback** visible, file tools under **Data** and secondary analysis under **More**.
+
+The [dark theme](../src/macrofactor_bridge/desktop_theme.py) uses cyan for squat, lavender for bench and amber for deadlift on charcoal surfaces. Preserve keyboard focus and hover cues. Keep labels and units visible and use dark text on yellow `Skip` markers. Check [contrast](../tests/test_desktop_theme.py) when changing the palette.
 
 ## Automatic inbox loading
 
