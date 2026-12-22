@@ -29,6 +29,10 @@ These workflows create candidate program files. They do not import into MacroFac
 | Guide | What you will find |
 | --- | --- |
 | [Contributing](../CONTRIBUTING.md) | Change scope, privacy rules and PR expectations |
+| [Status](Status.md) · [Decisions](Decisions.md) | Current behavior, validation limits and reasons for key safeguards |
+| [Agent guide](../AGENTS.md) | Revision checks, safe test data and independent review |
+| [Desktop design](Desktop-Guide.md#desktop-design) | Navigation, chart colors and keyboard feedback |
+| [Workbook safety](Development.md#workbook-safety) · [Recovery](Development.md#recovery) | Fast synthetic checks and what to do after a failure |
 | [Architecture](Architecture.md) | Source ownership, data flow and safety boundaries |
 | [Development](Development.md) | Source setup, tests, dependency locks, packaging and CI |
 | [Security policy](../SECURITY.md) | Private vulnerability reporting |

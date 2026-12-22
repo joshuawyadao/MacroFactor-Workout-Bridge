@@ -65,6 +65,10 @@ Read the [output and report safeguards](docs/Local-File-Workflow.md#preview-outp
 
 ## Documentation and help
 
+[Current status](docs/Status.md) · [Architecture](docs/Architecture.md) · [Implementation decisions](docs/Decisions.md) · [Agent guide](AGENTS.md)
+
+For a quick check without personal files, run the [synthetic workbook tests](docs/Development.md#workbook-safety). Use `./scripts/test.sh` for the complete source and offscreen desktop suite. See [verification](docs/Development.md#verification) for interpreter setup, dependency checks and build requirements.
+
 [All guides](docs/README.md) · [Troubleshooting](docs/Troubleshooting.md) · [File storage and backup](docs/Local-File-Workflow.md) · [Exercise mappings](docs/Configuration.md) · [Development and verification](docs/Development.md)
 
 Issues and pull requests are welcome; follow [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Use synthetic examples in public reports. Report vulnerabilities privately through the [Security Policy](SECURITY.md).

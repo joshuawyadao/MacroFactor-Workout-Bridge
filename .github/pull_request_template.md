@@ -12,9 +12,12 @@
 
 ## Verification
 
+Use the [verification guide](https://github.com/joshuawyadao/MacroFactor-Workout-Bridge/blob/main/docs/Development.md#verification). Record the tested commit and separate passed, failed and skipped checks.
+
 - [ ] `./scripts/test.sh` completed, including the offscreen GUI tests.
 - [ ] Final test count, elapsed time, skipped tests (if any), and process exit status are recorded below.
-- [ ] `python3 -m compileall -q src tests packaging`
+- [ ] `python3 -m compileall -q src tests packaging scripts`
+- [ ] Audit all three dependency locks. Include focused workbook checks when relevant.
 - [ ] `git diff --check`
 - [ ] Relevant manual macOS checks are described below, or are not applicable.
 
@@ -23,3 +26,12 @@
 ## Manual checks and screenshots
 
 <!-- Use only synthetic data. Redact account names, file paths, workbook names, and other personal information. -->
+
+## Ready for maintainer review
+
+- [ ] Update affected guides, status and decisions or explain why they remain accurate.
+- [ ] Describe risks, release impact and [recovery](https://github.com/joshuawyadao/MacroFactor-Workout-Bridge/blob/main/docs/Development.md#recovery) where applicable.
+- [ ] Compare independent review findings on the final revision. Resolve blocking issues and explain deferrals.
+- [ ] Confirm Python and Qt tests, macOS packaged app and CI Verify passed on this revision.
+
+Wait for explicit maintainer approval before merging.

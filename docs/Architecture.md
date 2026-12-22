@@ -1,5 +1,7 @@
 # Architecture
 
+[Current status](Status.md) · [Decision log](Decisions.md) · [Desktop design](Desktop-Guide.md#desktop-design)
+
 MacroFactor Workout Bridge is a local Python package with a Qt desktop app and a CLI. Its three workflows share strict parsing and workbook models, but have different write permissions: weekly transfer publishes a new coach workbook, history reads sources and explicitly saved private annotations, and program generation creates a candidate for manual MacroFactor import. See [Getting Started](Getting-Started.md) for use and [Development](Development.md) for building and testing.
 
 ## Data flows and safety boundary
