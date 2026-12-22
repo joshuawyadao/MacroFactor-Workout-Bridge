@@ -92,8 +92,8 @@ PYTHONPATH=src "${PYTHON_BIN:-python3}" -B -m unittest \
 | Evidence | What a passing run establishes |
 | --- | --- |
 | [Comparison](../tests/test_comparison.py) | Missing weeks remain distinct from logged zeros. Comparing blocks preserves the source and annotation files. |
-| [Transfer](../tests/test_integration.py) | Preview leaves the inputs intact. Both candidate rows of an ambiguous match stay untouched. The new copy preserves formulas, styles, merges and unrelated ZIP members in the tested case. |
-| [Publication](../tests/test_transfer_safety.py) | Stale exports, workbooks and mappings block publication. A competing destination survives a collision. |
+| [Transfer](../tests/test_integration.py) | Preview leaves the inputs intact. Both candidate result cells of an ambiguous match stay untouched. The new copy preserves formulas, styles, merges and unrelated ZIP members in the tested case. |
+| [Publication](../tests/test_transfer_safety.py) | A changed export, workbook or transfer mapping blocks publication. A competing destination survives a collision. |
 
 Run the [full suite](#verification) as well. Add [resource regressions](#resource-regressions) for streaming or caching changes, [program checks](Program-Generation.md) for generated candidates and the [packaged smoke check](#macos-build-and-smoke-check) for builds. Report skipped checks separately. A comparison-only run cannot establish transfer safety.
 
